@@ -112,6 +112,9 @@
   .tbl.sc tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   .yes { color: var(--ok); font-weight: 700; } .no { color: var(--err); font-weight: 700; }
   .fundcard { padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .drow { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .dmark { width: 20px; flex: none; font-weight: 700; text-align: center; }
+  .drow.ok .dmark { color: var(--ok); } .drow.bad .dmark { color: var(--err); } .drow.warn .dmark { color: var(--warn); }
   .fchead { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
 </style>
 </head>
@@ -264,7 +267,20 @@
     <details id="favManage" style="margin-top:14px" hidden><summary data-i18n="fav.manage">Manage favourites</summary><div id="favList"></div></details>
   </section>
 
-  <p class="foot"><a id="langBtn"></a><a id="installBtn" hidden data-i18n="foot.install">Install app</a><a id="bioToggle" hidden></a><a id="lockNow" hidden data-i18n="foot.lock">Lock now</a><a id="resetLink" data-i18n="foot.reset">Reset this app</a></p>
+  <!-- Connection check: opened from the footer on any screen -->
+  <section id="diag" hidden>
+    <h2 style="font-size:18px;margin:6px 0" data-i18n="diag.title">Check connection</h2>
+    <p class="hint" data-i18n="diag.intro">This checks each step between this phone and your Google script, and says what to fix.</p>
+    <p id="diagSummary" class="hint" style="font-weight:600"></p>
+    <div id="diagList"></div>
+    <button id="diagRun" class="primary" type="button" data-i18n="diag.run">Run the check again</button>
+    <p style="text-align:center;margin:10px 0 0"><button id="diagCopy" class="small" type="button" data-i18n="diag.copy">Copy this report</button></p>
+    <p id="diagMsg" class="hint"></p>
+    <textarea id="diagText" readonly hidden style="width:100%;height:150px;font-size:12px"></textarea>
+    <p class="foot"><a id="diagBack" data-i18n="diag.back">Back</a></p>
+  </section>
+
+  <p class="foot"><a id="langBtn"></a><a id="installBtn" hidden data-i18n="foot.install">Install app</a><a id="bioToggle" hidden></a><a id="lockNow" hidden data-i18n="foot.lock">Lock now</a><a id="diagLink" data-i18n="foot.diag">Check connection</a><a id="resetLink" data-i18n="foot.reset">Reset this app</a></p>
 </main>
 <script src="i18n.js"></script>
 <script src="core.js"></script>
