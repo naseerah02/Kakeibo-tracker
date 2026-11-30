@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.9';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.10';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -150,6 +150,13 @@ function setup() {
     st.getRange('N2:N10').setNumberFormat('#,##0');
     st.getRange('O2:O10').setNumberFormat('dd/mm/yyyy');
     st.getRange('P2:P10').setNumberFormat('@');
+  }
+
+  // What each fund's target counts (column Q): "Collected" = everything put into the fund, so paying money out does not lower the
+  // progress (Zakat, Qurbani, Hajj...); "Balance" = what is in the fund now (an emergency cushion). Blank means Collected.
+  if (!String(st.getRange('Q1').getValue())) {
+    st.getRange('Q1').setValue('Target counts').setFontWeight('bold');
+    st.getRange('Q2:Q10').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Collected', 'Balance'], true).setAllowInvalid(false).build());
   }
 
   // Plan: a monthly set-aside column for each fund (part of the Savings goal). Headings follow the fund names in Settings.
@@ -810,6 +817,7 @@ function fundsOverview_() {
     const t = targets[i] || {};
     return { name: f.name, category: f.category, balance: balance, collectedToDate: collected, spentToDate: spent,
              thisMonthCollected: tmC, thisMonthSpent: tmS,
+             basis: t.basis || f.basis, counted: t.counted !== undefined ? t.counted : balance,
              target: t.target || 0, targetDate: t.targetDate || '', status: t.status || 'none', progress: t.progress || 0,
              remaining: t.remaining || 0, needed: t.needed || 0, planned: t.planned || 0, daysLeft: t.daysLeft };
   });
@@ -982,6 +990,7 @@ function fundStatement_(p) {
   return {
     ok: true, v: 2,
     fund: { name: f.name, category: f.category, opening: opening, collectedToDate: collected, spentToDate: spent, balance: balance, ledgerStart: ledgerStart,
+            basis: t.basis || f.basis, counted: t.counted !== undefined ? t.counted : balance,
             target: t.target || 0, targetDate: t.targetDate || '', status: t.status || 'none', progress: t.progress || 0,
             remaining: t.remaining || 0, needed: t.needed || 0, planned: t.planned || 0,
             daysLeft: t.daysLeft, projected: t.projected, shortfall: t.shortfall },
@@ -1018,27 +1027,35 @@ function daysBetween_(a, b) {
 function fmtDate_(ds) { return +ds.slice(8, 10) + ' ' + MONTH_NAMES[+ds.slice(5, 7) - 1].slice(0, 3) + ' ' + ds.slice(0, 4); }
 
 /**
- * How each fund stands against its target (Settings N: amount, O: date). The target is compared with the fund balance.
+ * How each fund stands against its target (Settings N: amount, O: date, Q: what the target counts).
+ *  - Q = "Collected" (or blank): the target is compared with everything put into the fund (opening balance + collected), so paying money
+ *    out of the fund does not lower the progress. Right for funds you save up and then pay out (Zakat, Qurbani, Hajj...).
+ *  - Q = "Balance": the target is compared with what is in the fund now, so paying out lowers the progress (an emergency cushion).
  * status: none (no target) | reached | on-track | behind | overdue (date passed in the last 30 days) | past (longer ago).
- * "needed" is what to set aside each month from now to reach the target; "planned" is what the Plan tab sets aside now.
+ * "counted" is the figure compared with the target; "needed" is what to set aside each month from now to reach it;
+ * "planned" is what the Plan tab sets aside now.
  */
 function fundTargets_(dateStr) {
   try {
-    const cfg = getConfig_(), hit = fundRow_(dateStr), prow = planRowFor_(dateStr);
+    const cfg = getConfig_(), hit = fundRow_(dateStr), prow = planRowFor_(dateStr), led = readLedger_();
     return cfg.funds.map(function (f) {
       const balance = hit ? Math.round(Number(hit[17 + f.slot]) || 0) : 0;
+      let collected = led ? led.opening[f.slot] : 0;
+      if (led) led.rows.forEach(function (x) { if (x.day <= dateStr) collected += Math.round(Number(x.r[1 + f.slot]) || 0); });
+      const counted = f.basis === 'balance' ? balance : collected;
       const planned = prow ? Math.round(Number(prow[7 + f.slot]) || 0) : 0;
-      const out = { name: f.name, category: f.category, balance: balance, planned: planned, target: f.target, targetDate: f.targetDate, status: 'none' };
+      const out = { name: f.name, category: f.category, balance: balance, collected: collected, basis: f.basis, counted: counted, planned: planned,
+                    target: f.target, targetDate: f.targetDate, status: 'none' };
       if (!(f.target > 0) || !f.targetDate) return out;
       const days = daysBetween_(dateStr, f.targetDate);
       const months = (+f.targetDate.slice(0, 4) * 12 + +f.targetDate.slice(5, 7)) - (+dateStr.slice(0, 4) * 12 + +dateStr.slice(5, 7));
       out.daysLeft = days; out.monthsLeft = Math.max(0, months);
-      out.remaining = Math.max(0, f.target - balance);
-      out.progress = Math.min(100, Math.max(0, Math.round(balance / f.target * 100)));
-      if (balance >= f.target) { out.status = 'reached'; out.needed = 0; return out; }
+      out.remaining = Math.max(0, f.target - counted);
+      out.progress = Math.min(100, Math.max(0, Math.round(counted / f.target * 100)));
+      if (counted >= f.target) { out.status = 'reached'; out.needed = 0; return out; }
       if (days < 0) { out.status = days >= -30 ? 'overdue' : 'past'; out.needed = out.remaining; return out; }
       out.needed = months > 0 ? Math.ceil(out.remaining / months) : out.remaining;
-      out.projected = balance + planned * Math.max(0, months);
+      out.projected = counted + planned * Math.max(0, months);
       out.shortfall = Math.max(0, f.target - out.projected);
       out.status = out.shortfall > 0 ? 'behind' : 'on-track';
       return out;
@@ -1048,7 +1065,7 @@ function fundTargets_(dateStr) {
 
 /** One line about a fund, for emails. */
 function fundLine_(t) {
-  let h = '<b>' + t.name + '</b>: ' + money_(t.balance) + ' of ' + money_(t.target) + ' (' + t.progress + '%) by ' + fmtDate_(t.targetDate);
+  let h = '<b>' + t.name + '</b>: ' + money_(t.counted) + (t.basis === 'collected' ? ' collected' : '') + ' of ' + money_(t.target) + ' (' + t.progress + '%) by ' + fmtDate_(t.targetDate);
   if (t.status === 'reached') h += ' &mdash; <span style="color:#15803d">target reached</span>';
   else if (t.status === 'overdue' || t.status === 'past') h += ' &mdash; <span style="color:#b91c1c">the date has passed, ' + money_(t.remaining) + ' short</span>';
   else if (t.status === 'behind') h += ' &mdash; <span style="color:#b45309">set aside ' + money_(t.needed) + ' a month to get there (plan: ' + money_(t.planned) + ')</span>';
@@ -1069,7 +1086,7 @@ function fundReminderHtml_(t) {
     h += '<p>If you have already paid, set a new target date (or clear this one) in Settings. Otherwise, the fund still needs ' + money_(t.remaining) + '.</p>';
   }
   const link = PWA_URL ? PWA_URL.replace(/\/?$/, '/') + '#month' : '';
-  h += '<p style="color:#64748b">Targets are set in Settings (columns N and O).' + (link ? ' <a href="' + link + '">Open the app</a>' : '') + '</p></div>';
+  h += '<p style="color:#64748b">Targets are set in Settings (columns N, O and Q).' + (link ? ' <a href="' + link + '">Open the app</a>' : '') + '</p></div>';
   return h;
 }
 
@@ -1435,10 +1452,11 @@ function getConfig_() {
     people: st.getRange('H2:I20').getValues()
       .filter(function (r) { return String(r[0]).trim(); })
       .map(function (r) { return { name: String(r[0]).trim(), email: String(r[1] || '').trim() }; }),
-    funds: st.getRange('L2:P10').getValues()
+    funds: st.getRange('L2:Q10').getValues()
       .map(function (r, i) {
         return { name: String(r[0]).trim(), category: String(r[1]).trim(), target: Number(r[2]) || 0,
-                 targetDate: r[3] instanceof Date ? dayStr_(r[3]) : (cleanDate_(r[3]) || ''), lastReminder: String(r[4] || ''), row: i + 2 };
+                 targetDate: r[3] instanceof Date ? dayStr_(r[3]) : (cleanDate_(r[3]) || ''), lastReminder: String(r[4] || ''), row: i + 2,
+                 basis: String(r[5] || '').trim().toLowerCase() === 'balance' ? 'balance' : 'collected' };   // Settings Q: what the target counts (blank = collected)
       })
       .map(function (f, i) { f.slot = i; return f; })
       .filter(function (f) { return f.name && f.category && f.slot < MAX_FUNDS; })
@@ -1685,6 +1703,7 @@ function buildDashboard() {
   for (let i = 0; i < MAX_FUNDS; i++) {
     const r = 52 + i, sc = colLetter_(2 + i), pc = colLetter_(2 + MAX_FUNDS + i);
     const col = x => 'Funds!$' + x + '$4:$' + x + '$39';
+    const cnt = 'IF(Settings!Q' + (i + 2) + '="Balance",D' + r + ',B' + r + ')';   // what the target counts: the balance, or everything collected
     fn.push([
       '=IF(Settings!L' + (i + 2) + '="","",Settings!L' + (i + 2) + ')',
       '=IF(A' + r + '="","",Funds!$' + sc + '$2+SUMIFS(' + col(sc) + ',Funds!$A$4:$A$39,"<="&$B$3))',
@@ -1693,8 +1712,8 @@ function buildDashboard() {
       '=IF(A' + r + '="","",SUMIFS(' + col(pc) + ',Funds!$A$4:$A$39,$B$3))',
       '=IF(A' + r + '="","",IF(N(Settings!N' + (i + 2) + ')>0,Settings!N' + (i + 2) + ',""))',
       '=IF(A' + r + '="","",IF(ISNUMBER(Settings!O' + (i + 2) + '),Settings!O' + (i + 2) + ',""))',
-      '=IF(OR(F' + r + '="",G' + r + '=""),"",IF(D' + r + '>=F' + r + ',0,IF((YEAR(G' + r + ')*12+MONTH(G' + r + '))>(YEAR(TODAY())*12+MONTH(TODAY())),' +
-        'ROUNDUP((F' + r + '-D' + r + ')/((YEAR(G' + r + ')*12+MONTH(G' + r + '))-(YEAR(TODAY())*12+MONTH(TODAY()))),0),F' + r + '-D' + r + ')))'
+      '=IF(OR(F' + r + '="",G' + r + '=""),"",IF(' + cnt + '>=F' + r + ',0,IF((YEAR(G' + r + ')*12+MONTH(G' + r + '))>(YEAR(TODAY())*12+MONTH(TODAY())),' +
+        'ROUNDUP((F' + r + '-' + cnt + ')/((YEAR(G' + r + ')*12+MONTH(G' + r + '))-(YEAR(TODAY())*12+MONTH(TODAY()))),0),F' + r + '-' + cnt + ')))'
     ]);
   }
   sh.getRange(52, 1, MAX_FUNDS, 8).setFormulas(fn);

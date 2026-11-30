@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.8)
+# Kakeibo Family Expense Tracker (Android, v2.10)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -25,13 +25,16 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 12. [Recurring expenses](#recurring-expenses)
 13. [Reflection and the summary emails](#reflection-and-the-summary-emails)
 14. [Urdu language](#urdu-language)
-15. [Offline behaviour](#offline-behaviour)
-16. [Customising](#customising)
-17. [Updating](#updating)
-18. [Troubleshooting](#troubleshooting)
-19. [Limits and known limitations](#limits-and-known-limitations)
-20. [API reference](#api-reference)
-21. [Testing checklist](#testing-checklist)
+15. [Backups](#backups)
+16. [Check connection](#check-connection)
+17. [Offline behaviour](#offline-behaviour)
+18. [Customising](#customising)
+19. [Updating](#updating)
+20. [Troubleshooting](#troubleshooting)
+21. [Limits and known limitations](#limits-and-known-limitations)
+22. [API reference](#api-reference)
+23. [Testing checklist](#testing-checklist)
+24. [Automated tests](#automated-tests)
 
 ---
 
@@ -47,6 +50,9 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Fund statement** | A **Funds** tab with a statement for each fund: balance, collected so far, spent, progress to the target, a month-by-month table, and two separate lists: **deposits** and **spending / dispersals**, each with its own count and total. Buttons to **deposit to** or **pay from** the fund. |
 | **Reports** | The **Reports** tab (called Month before version 2.8): a month summary, and a **year report with a monthly scorecard** (income, spent, left and savings goal for every month in one table). |
 | **Funds overview** | The Funds tab opens on **All funds**: every fund's balance, progress to its target and what to set aside, on one screen. |
+| **Backup** | Every Sunday the script saves a full copy of the whole sheet to a Drive folder and keeps the newest 8. A failed backup is logged and emailed. |
+| **Connection check** | A **Check connection** link on every screen tests each step between the phone and your script, says exactly what to fix, and makes a report you can paste into a message. |
+| **Automated tests** | A `tests` folder with 267 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -94,16 +100,17 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 Code.gs                    Google Apps Script backend (paste into your Sheet)
 offline-app/
   index.html               The Android app page
-  app.js                   App logic: sign-in, PIN and fingerprint, Add / History / Month / Reflect
+  app.js                   App logic: sign-in, PIN and fingerprint, Add / History / Reports / Funds / Reflect, connection check
   i18n.js                  All the app's text in English and Urdu, and the language switch
   core.js                  Phone storage and syncing, shared with the service worker
   sw.js                    Service worker: offline support + background sync
   manifest.webmanifest     Makes the app installable (with home-screen shortcuts)
   icon-192.png, icon-512.png
 README.md                  This file
+tests/                     Automated checks (run on your computer, never uploaded to GitHub)
 ```
 
-`offline-app.zip` contains the eight files inside `offline-app/`.
+`offline-app.zip` contains the eight files inside `offline-app/`. `tests.zip` contains the `tests` folder (see [Automated tests](#automated-tests)).
 
 ### What the sheet contains
 
@@ -145,7 +152,7 @@ Allow about 40 minutes the first time.
    - **B3**: the currency label (default `PKR`).
    - **B4**: the budget warning level, as a percentage of the allowance used (default `80`, allowed 50 to 99). It also decides when a category limit starts to warn.
    - **G** (column next to the categories): an optional **monthly limit** for a category. Leave it empty for no limit. See [Category limits](#category-limits).
-   - **L to P** (rows 2 to 9): the list of funds, with an optional **target amount** (N) and **target date** (O) for each. Zakat and Qurbani are there to start with. To add more, use the **Expense Tracker** menu. See [Adding your own funds](#adding-your-own-funds) and [Fund targets and reminders](#fund-targets-and-reminders).
+   - **L to Q** (rows 2 to 9): the list of funds, with an optional **target amount** (N), **target date** (O) and what the target counts (Q, see [Fund targets and reminders](#fund-targets-and-reminders)) for each. Zakat and Qurbani are there to start with. To add more, use the **Expense Tracker** menu. See [Adding your own funds](#adding-your-own-funds) and [Fund targets and reminders](#fund-targets-and-reminders).
    - Columns D to F: review the categories, their Kakeibo type and the fixed-cost flag.
 2. **Plan tab** (yellow cells): this month's **Income**, **Fixed costs (planned)**, **Savings goal**, and the **Zakat** and **Qurbani** set-asides. Plain numbers only.
 3. **Funds tab** (optional): opening balances in **B2** and **C2**.
@@ -157,7 +164,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.10"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -219,7 +226,7 @@ The repository holds only code. It has no keys and no data.
 2. Run **installTriggers** again so the new daily fund reminder is scheduled. It replaces the old triggers and does not duplicate them.
 3. **Deploy > Manage deployments > pencil > New version > Deploy.**
 4. Upload `index.html`, `app.js` and `sw.js` to GitHub, replacing the old ones.
-5. Enter a target amount and date for Zakat and/or Qurbani in `Settings` columns N and O.
+5. Enter a target amount and date for Zakat and/or Qurbani in `Settings` columns N, O and Q.
 
 ### From version 2.2 to 2.3
 
@@ -263,6 +270,27 @@ The repository holds only code. It has no keys and no data.
 1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy). No `setup()` is needed: there are no sheet changes.
 2. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
 3. Open the app online on each phone. The Month tab is now called **Reports**, and the Funds tab opens on **All funds**.
+
+### From version 2.8 to 2.9
+
+The order matters, because this version asks Google for one new permission (Drive, for backups).
+
+1. Paste the new `Code.gs` and save.
+2. **Before deploying**, in the Apps Script editor choose the function **`installTriggers`** and press **Run**. Google asks for permission: **Review permissions > Advanced > Go to (project) (unsafe) > Allow**. This also installs the weekly backup.
+3. **Deploy > Manage deployments > pencil > New version > Deploy.**
+4. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
+5. Open the app online on each phone and tap **Check connection** at the bottom. Everything should have a tick. The **Backup** line will say none has run yet: in the sheet use **Expense Tracker > Back up now**.
+
+If you deploy before step 2, the app may show "Could not reach your Google script" until you run `installTriggers` once and approve the permission.
+
+### From version 2.9 to 2.10
+
+1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). It adds the **Target counts** column (`Settings` column Q) with a Collected / Balance drop-down. Nothing else is changed.
+2. **Deploy > Manage deployments > pencil > New version > Deploy.**
+3. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
+4. Open the app online on each phone and tap **Check connection**: the script version should show 2.10.
+
+**What changes for you.** A fund with nothing in column Q now counts **Collected**, so a fund you have paid money out of will show higher progress than before. To keep the old behaviour for a fund (for example an emergency fund), choose **Balance** in its column Q cell.
 
 ---
 
@@ -569,12 +597,12 @@ The sheet and the app hold **up to 8 funds**. Every fund works like Zakat and Qu
 2. Choose **Expense Tracker > Add a fund...**. Type the name (for example `Hajj`), then an emoji if you like (for example `🕋`).
 3. A message tells you what was created and what to do next. The script adds a category such as `Hajj 🕋` (type Savings) to the category list, adds the fund to the funds list in `Settings`, and refreshes the Plan headings, the `Funds` tab and the Dashboard.
 4. On the `Plan` tab, enter the monthly set-aside in the fund's column. The message names the column; it is the next free one after the existing funds (Zakat is H, Qurbani is I, the third fund is J, and so on). The column heading shows the fund's name.
-5. Optional: a **target amount and date** in `Settings` (columns N and O of the fund's row), and an **opening balance** in row 2 of the `Funds` tab if you already hold money for it.
+5. Optional: a **target amount and date** in `Settings` (columns N, O and Q of the fund's row), and an **opening balance** in row 2 of the `Funds` tab if you already hold money for it.
 6. Open the app while online. The new fund appears as a button under "Pay from a fund", in the Reports tab, and in reminders.
 
 **By hand, if you prefer.** Do the same three things yourself: add a category to the list in `Settings` (columns D to F) with type **Savings** and fixed cost **No**; type the fund's name in `Settings` column L and its category in column M, in the next empty row of the funds list; then run `setup()` once so the `Funds` tab and headings follow.
 
-**Removing a fund.** Clear its row in `Settings` columns L to P. It disappears from the app and the reminders. Its past payments stay in `Expenses` as Savings entries. Its Plan column and ledger columns go blank, so clear the Plan figures too.
+**Removing a fund.** Clear its row in `Settings` columns L to Q. It disappears from the app and the reminders. Its past payments stay in `Expenses` as Savings entries. Its Plan column and ledger columns go blank, so clear the Plan figures too.
 
 **Things to know.**
 
@@ -599,7 +627,7 @@ Every entry in a fund's category is one of two kinds, decided by **where it came
 
 | Number | Where |
 |---|---|
-| **Target** (amount, date) | You set it in `Settings` columns N and O. Shown on the Funds tab, the Reports tab, the Dashboard and in the reminder emails. |
+| **Target** (amount, date, and what it counts) | You set them in `Settings` columns N, O and Q. Shown on the Funds tab, the Reports tab, the Dashboard and in the reminder emails. |
 | **Collected** | The Funds tab in the app. In the sheet: the `Funds` tab ("collected", per month) and the Dashboard ("Collected to date"). |
 | **Deposits** | The Funds tab lists them with a count and total. In the sheet: the `Funds` tab ("deposits") and the `Expenses` tab (Device Name `Recurring`). |
 | **Spent / dispersed** | The Funds tab lists them with a count and total. In the sheet: the `Funds` tab ("spent") and the Dashboard ("Spent to date", "Spent this month"). |
@@ -608,7 +636,7 @@ Every entry in a fund's category is one of two kinds, decided by **where it came
 
 **Worked example.** A Zakat fund with an opening balance of 6,000, a monthly bank collection of 4,000 on the Recurring tab, and a target of 30,000. By the end of December three deposits have been made: collected 18,000, spent 0, **balance 18,000** (60% of the target). In January the collection adds 4,000 and you pay 10,000 from the fund. Collected is now 22,000 (4 deposits), spent 10,000 (1 payment) and the **balance 12,000**.
 
-Because the target is compared with the **balance**, the progress now reads 40% and the fund shows as behind, even though the payment was part of what you owed. Lower the target by the amount you paid (to 20,000) and it reads 60% again. Do this each time you pay part of a fund that has a target.
+Whether the progress changes when you pay money out depends on what the fund's target counts: see [Fund targets and reminders](#fund-targets-and-reminders). For a **Collected** fund (the usual choice) it does not: the 4,000 deposited in January and the 10,000 paid out leave the progress at 22,000 of 30,000 (73%). For a **Balance** fund it falls to 12,000 of 30,000 (40%).
 
 Without a Recurring row, the Plan's set-aside is what gets collected each month, as a plan and not a real transfer: it is counted whether or not you actually moved the money. A payment larger than the balance shows the balance as overdrawn, in red.
 
@@ -624,7 +652,16 @@ A target turns a fund from "money I have set aside" into "money I need by a date
 | **O: Target date** | When you need it, for example the date you expect Eid-ul-Adha, or your Zakat date |
 | **P: Last reminder** | Filled in by the script. Do not edit |
 
-The target is compared with the fund's **balance**. If you pay part of it early (for example Zakat in portions), the balance falls, so lower the target by the amount you paid, or set a new one.
+| **Q: Target counts** | `Collected` or `Balance` (a drop-down). Blank means `Collected` |
+
+**What the target counts.** This decides what the progress bar and "still to reach" are measured against:
+
+| Q says | The target is compared with | Paying money out | Use it for |
+|---|---|---|---|
+| **Collected** (or blank) | Everything put into the fund: the opening balance plus all the collections | Does **not** lower the progress, because the payment was part of reaching the target | Funds you save up and then pay out: Zakat in portions, Qurbani, Hajj, a wedding |
+| **Balance** | What is in the fund now | Lowers the progress | A cushion that must stay topped up, such as an emergency fund |
+
+Example: Zakat has a target of 200,000. You have collected 120,000 and paid out 15,000, so the balance is 105,000. With **Collected** the progress is 60% (120,000 of 200,000). With **Balance** it is 53% (105,000 of 200,000). You no longer need to lower the target by hand when you pay part of a fund. The statement on the Funds tab says which rule the fund uses, and the progress line says "collected" when it counts everything collected.
 
 **What the app works out.**
 
@@ -700,6 +737,55 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 
 ---
 
+## Backups
+
+Every **Sunday at about 2 am** the script makes a complete copy of your whole sheet (all tabs) and saves it in your own Google Drive, in a folder called **Expense Tracker backups**. The copies are named like `Expense Tracker backup 2026-11-29 0200`.
+
+- **How many are kept:** the newest **8** (about two months). Older ones go to the Drive bin. Files you put in that folder yourself are never touched.
+- **Turning it on:** run **Expense Tracker > Install the scheduled emails and reminders** in the sheet once (safe to repeat). This installs the backup schedule next to the weekly and monthly emails.
+- **The permission Google asks for:** the first time, Google asks you to allow access to Google Drive. The wording is broad ("see, edit, create and delete all of your Google Drive files") because Apps Script has no narrower permission for copying a file. The script only copies this sheet and tidies its own backup folder. Click **Advanced > Go to (project) (unsafe) > Allow**, as for the other permissions.
+- **Back up now:** **Expense Tracker > Back up now** makes a copy straight away and tells you the name. **Open the backup folder** shows where they are.
+- **If a backup fails:** the reason is written to the `Audit` tab ("backup failed") and emailed to the summary address, with what to do. The [Check connection](#check-connection) screen also shows the last backup and warns if it is more than 10 days old.
+- **Getting data back:** open the copy from the Drive folder and copy what you need into the live sheet (right-click a tab > **Copy to > Existing spreadsheet**). Do not replace the live sheet with a copy: the app is connected to the live sheet.
+- **Keep the folder private.** A backup contains everything in the sheet, including the list of signed-in phones. Backups are a second safety net next to Google's own **File > Version history**.
+
+---
+
+## Check connection
+
+If something does not work, tap **Check connection** at the bottom of any screen. It is there on the first-time setup, sign-in and lock screens too, so you can use it even when the app cannot connect. It runs these steps in order and marks each one:
+
+| Step | What it tests |
+|---|---|
+| **This app** | The app version. |
+| **Your link** | That the link is a web app address: it must start with `https://script.google.com/macros/s/` and end with `/exec` (not `/dev`, and not the editor address). |
+| **Internet** | That the phone is online. |
+| **Google script** | That your script answers. |
+| **Script version** | That the script is at least as new as the app. An old deployment is a common cause of odd errors. |
+| **Sign-in** | That the script accepts this phone. |
+| **Scheduled jobs** | That the five scheduled jobs are installed (recurring entries, fund reminders, weekly email, monthly email, weekly backup). Missing ones are named. |
+| **Backup** | When the last backup ran, and whether it worked. |
+| **Email** | How many emails the script can still send today (Google allows about 100 a day). |
+| **Sheet tabs** | That every tab is in the sheet. |
+| **Waiting entries** | How many entries are waiting to sync, and how many were refused. |
+
+A tick means fine, **!** means look at it, a cross means a problem, and a dash means skipped because an earlier step failed. Start with the first cross.
+
+**Copy this report** copies the results as text you can paste into a message. The script's id and your sign-in key are left out of it. If the phone does not allow copying, the text appears in a box: press and hold to copy it.
+
+### "Could not reach your Google script": what to do
+
+| The check says | What it means and what to do |
+|---|---|
+| **Your link** has a cross | The link is wrong. In Apps Script run `showLinks()` and open the personal link again. |
+| **Internet** has a cross | The phone is offline. Connect to Wi-Fi or mobile data. |
+| **Google script**: "could not be reached" | The usual cause is the access setting. In Apps Script: **Deploy > Manage deployments > pencil**, set **Who has access** to **Anyone**, then **New version > Deploy**. |
+| **Google script**: "a web page instead of data" | Google is showing a sign-in or permission page. Set access to **Anyone** as above. If you just updated `Code.gs`, run `installTriggers` once in the Apps Script editor and approve the permissions, then deploy a new version. |
+| **Script version** has a cross | The deployed script is older than the app. Paste the latest `Code.gs`, then **Deploy > Manage deployments > pencil > New version > Deploy**. |
+| **Sign-in** has a cross | The script no longer accepts this phone (for example it was revoked). Open the app and sign in again. |
+
+---
+
 ## Offline behaviour
 
 - The app opens with no internet from a saved copy, using the lists from the last time it was online. After the first sign-in it needs internet only to sync, to load History and Reflect numbers, and to change entries already in the sheet.
@@ -737,7 +823,7 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (`expense-app-v9` becomes `v10`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v14` becomes `v15`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -752,7 +838,7 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 | **"Too many wrong attempts. Ask for a new code."** | Five wrong tries cancel a code. Request a new one. |
 | **"This phone needs to sign in again"** | The phone was revoked, or signed out after wrong PINs. Request an email code. Unsent entries are kept. |
 | **"Google sent a web page instead of data"** | The live script is an old version. **Deploy > Manage deployments > pencil > New version > Deploy**, and set access to **Anyone**. |
-| **"Could not reach your Google script"** | The link is wrong (it must end in `/exec`) or access is not set to Anyone. Test `YOUR_URL?ping=1` in a browser. |
+| **"Could not reach your Google script"** | Tap **Check connection** at the bottom of the app: it tests each step and says what to fix. See [Check connection](#check-connection). The usual causes are a link that does not end in `/exec`, access not set to Anyone, or an old deployment. |
 | Entries stay "waiting to sync" | Open the app with internet and tap **Sync now**. Read the status line for the reason. |
 | **"Not saved: Invalid amount / date / time"** | The entry was rejected. Delete it from the waiting list and enter it again. |
 | **"Connect to the internet to change saved entries"** | Editing or deleting an entry already in the sheet needs a connection. |
@@ -761,7 +847,9 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 | The Reports tab says "Connect to the internet" | That month has not been opened online yet. Open it once with internet and it is kept. |
 | The long-press shortcuts are missing or old | Android refreshes them on its own schedule (up to a day). Reinstalling the app updates them at once. Only four are shown. |
 | No fund reminder emails | Both a target amount and a target date are needed, the fund must not be reached or long past, an address must be in `Settings!B2`, and `installTriggers` must have been run. An on-track fund is only emailed in its last week. |
-| A fund shows "behind" although I have paid part of it | The target is compared with the balance. Lower the target by what you paid, or set a new one. |
+| A fund shows "behind" although I have paid part of it | Check what its target counts (`Settings` column Q). With **Balance**, paying money out lowers the progress. Choose **Collected** if the payment was part of reaching the target. |
+| The progress did not drop when I paid money out | That is intended for a fund whose target counts **Collected**. Choose **Balance** in column Q if you want payments to lower it. |
+| The Dashboard's "Needed / month" and the app differ | Both use column Q. Make sure the Dashboard month in `B3` is the current one: the Dashboard works from the month you choose, the app from today. |
 | The fund banner keeps coming back | **Hide for today** hides it for one day. Clear the target in `Settings` (or set the next date) to stop it. |
 | The **Expense Tracker** menu is missing | Reload the sheet page, or run `onOpen` once in Apps Script. The menu is created when the sheet opens. |
 | "There are already 8 funds" | That is the limit. Clear a fund's row in `Settings` columns L to P to free a slot. |
@@ -774,7 +862,7 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 | A limit looks too low | Only the calendar month counts, and entries of type Savings do not. Entries still waiting to sync are included in the app. |
 | The app shows English words in Urdu mode | Those words come from your sheet (category names and so on) or from the emails. The app's own text is all in `i18n.js`. If a word is missing there, the app shows the English for it. |
 | The app will not start after updating | The new file `i18n.js` was not uploaded to GitHub. Upload all eight files. |
-| The Funds tab says "Fund not found" | The fund was renamed or removed in `Settings` columns L to P. Open the app online so it fetches the current list. |
+| The Funds tab says "Fund not found" | The fund was renamed or removed in `Settings` columns L to Q. Open the app online so it fetches the current list. |
 | The Funds tab shows "Connect to the internet" | You have not opened that fund online yet. Open it once with internet and it is kept. |
 | The totals are smaller than the lists on the Funds tab | Entries dated before the first month on the Plan tab are listed in grey and not counted: the opening balance already covers them. |
 | A monthly collection shows under **Spending** | Only entries made by the Recurring tab are deposits (Device Name `Recurring`). An entry typed by hand, or one made in the app, is spending. Set the Device Name cell to `Recurring`, or use a Recurring row. |
@@ -787,6 +875,10 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 | The scorecard shows a red *Spent* | That month's spending went past its allowance (free to spend) on the Plan. |
 | The tab still says "Month" | The app files were not updated. Upload all four changed files, then open the app online and reopen it once. |
 | The Funds tab opens on "All funds" and I want one fund | Pick the fund in the box at the top, or tap its card. |
+| The app stopped working right after I updated `Code.gs` | The new permission was not approved. Run `installTriggers` once in the Apps Script editor and allow it, then **Deploy > Manage deployments > pencil > New version > Deploy**. |
+| Google asks to "see, edit, create and delete all of your Google Drive files" | That is how Google words the permission for backups. The script only copies this sheet and manages its own backup folder. See [Backups](#backups). |
+| The backup failed | The Audit tab and an email give the reason. Run **Expense Tracker > Back up now** to try again. If it says access is needed, run `installTriggers` once in the editor and allow Drive. |
+| **Check connection** says the script is older than the app | The deployed script is not the latest. Paste the latest `Code.gs`, then deploy a **New version**. |
 | An entry is missing from History | Only your own entries with an ID appear, and only the latest 40. |
 | No budget banner | The `Plan` tab has no income for the current month. |
 | Recurring expense was not added | `Active` must be `Yes`, the start month must have begun, and `installTriggers` must have been run. Check the day of month. |
@@ -814,6 +906,7 @@ The app can be shown in **Urdu (اردو)**, laid out right to left, or in Engli
 | Emails | About 100 per day on a personal Google account |
 | Category limits | One monthly limit per category, on the 39 category rows. The Dashboard table shows the first 20 |
 | Languages | English and Urdu |
+| Backups | The newest 8 copies of the sheet are kept in Drive, so they use about 8 times the sheet's size |
 
 Other things to know:
 
@@ -831,7 +924,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running"}`.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.10"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -842,6 +935,7 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 | `recent` | yes | none | `{"ok":true,"entries":[...]}` (own entries) |
 | `update` | yes | `id` plus the `save` fields | `{"ok":true,"budget":{...}}` |
 | `delete` | yes | `id` | `{"ok":true,"budget":{...}}` |
+| `health` | yes | none | `{"ok":true,"version":...,"tz":...,"triggers":{runRecurring, checkFundReminders, sendWeeklySummary, sendMonthlySummary, runBackup: true/false},"emailQuota":n,"lastBackup":{at, ok, name or error}|null,"missingTabs":[...],"expenseRows":n}`: used by the Check connection screen. Nothing personal in it |
 | `funds_overview` | yes | none | `{"ok":true,"funds":[...],"totals":{...}}`: for every fund its balance, collected and spent to date, this month's collection and spending, and its target status. `totals` has the combined balance, targets, amount still to reach and the number behind |
 | `fund_statement` | yes | `fund` (the fund's name) | `{"ok":true,"v":2,"fund":{...},"months":[...],"deposits":[...],"dispersals":[...],...}`. `fund` has the opening balance, `collectedToDate`, `spentToDate`, balance and the target details. `months` lists the ledger months up to today (collected, spent, deposits, balance). `deposits` are entries whose Device Name is `Recurring`; `dispersals` are all others in the fund's category. Each list holds up to 100 entries from any person, newest first, with a `counted` flag, plus `depositCount`, `depositTotal`, `dispersalCount`, `dispersalTotal` and `earlierCount` |
 | `year_report` | yes | `year` (default: this year) | `{"ok":true,"year":...,"months":[...],"totals":{...},"byType":{...},"categories":[...],"people":[...],"payments":[...],"biggest":{...},"funds":[...],"prev":{...}}`. `months` is the scorecard: for each month up to today its income, goal, allowance, spent, fixed costs, savings, left, variance, whether the goal was met and the savings rate |
@@ -862,7 +956,10 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 
 After installing, check each of these once:
 
-- [ ] `?ping=1` shows `{"ok":true,...}` and `sendTestEmail` delivers an email
+- [ ] `?ping=1` shows `{"ok":true,...}` with the version, and `sendTestEmail` delivers an email
+- [ ] **Check connection** (bottom of the app) shows ticks for every step after you sign in
+- [ ] **Expense Tracker > Back up now** says a copy was made, and the copy is in your Drive folder **Expense Tracker backups**
+- [ ] Switch your phone to airplane mode, tap **Check connection**: it says the phone is offline and skips the script steps
 - [ ] A personal link opens the sign-in screen, the emailed code works, and the PIN screen follows
 - [ ] A saved expense appears in `Expenses` with the right date, category, type and person
 - [ ] Airplane mode: save an expense, see "Saved on this phone". Turn it off: it syncs and the row appears
@@ -889,3 +986,15 @@ After installing, check each of these once:
 - [ ] A Recurring row set to Active: run `runRecurring` once and the entry appears
 - [ ] Set a phone's Status to `Revoked` in `Devices`: it asks to sign in again, and recovers with a new code
 - [ ] A second family member's phone saves entries under their own name
+
+---
+
+## Automated tests
+
+The `tests` folder (in `tests.zip`) holds **267 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+
+1. Put the `tests` folder next to `Code.gs` and `offline-app`.
+2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
+3. Run `npm test`.
+
+You get one line for each of the seven suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

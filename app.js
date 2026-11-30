@@ -6,6 +6,8 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
+  var APP_VERSION = '2.10', MIN_SCRIPT = '2.10';   // the script must be at least this version (the ping reports it)
+  var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
   var conn = null;          // { api, person, token, deviceId, device }
@@ -54,7 +56,8 @@
   // ---------- screens ----------
   function route() {
     var s = !conn ? 'setup' : (!conn.token || forceActivate) ? 'activate' : !pinRec ? 'pinSet' : locked ? 'lock' : 'main';
-    SCREENS.forEach(function (n) { $(n).hidden = n !== s; });
+    if (diagOpen && s !== diagFrom) { diagOpen = false; $('diag').hidden = true; }   // the phone locked or signed out meanwhile: leave the check
+    SCREENS.forEach(function (n) { $(n).hidden = diagOpen || n !== s; });
     screen = s;
     var titles = { setup: 'who.setup', activate: 'who.activate', pinSet: 'who.pinSet', lock: 'who.lock' };
     $('who').textContent = s === 'main' ? t('who.main', { name: conn.person }) : (t(titles[s]) + (conn && conn.person && s !== 'setup' ? ' \u00b7 ' + conn.person : ''));
@@ -109,6 +112,7 @@
     $('amount').placeholder = '0.00';
     route();
     if (screen === 'main') onTab(tab);
+    if (diagOpen) runDiag();
   }
 
   // ---------- budget banner (works offline: last known figures minus entries not yet synced) ----------
@@ -751,7 +755,8 @@
     return m;
   }
   function targetLine(f) {
-    return '<p class="meta" style="margin:0 0 6px">' + t('t.line', { bal: money(f.balance), target: money(f.target), date: esc(f.targetDate), msg: targetMsg(f) }) + '</p>';
+    var counted = f.counted !== undefined ? f.counted : f.balance;   // an older script sends only the balance
+    return '<p class="meta" style="margin:0 0 6px">' + t(f.basis === 'collected' ? 't.line.coll' : 't.line', { bal: money(counted), target: money(f.target), date: esc(f.targetDate), msg: targetMsg(f) }) + '</p>';
   }
   function targetRow(f) { return barRow(f.name, f.progress + '%', f.progress, targetColor(f)) + targetLine(f); }
   function showMonth(d, stale, n) {
@@ -964,7 +969,8 @@
     if (f.opening) h += '<p class="meta" style="margin:0 0 6px">' + esc(t('fs.opening', { amt: money(f.opening) })) + '</p>';
     if (f.target > 0 && f.targetDate) {
       h += '<div class="kpis"><div><small>' + esc(t('fs.target')) + '</small><b>' + money(f.target) + '</b></div>' +
-           '<div><small>' + esc(t('fs.togo')) + '</small><b>' + money(f.remaining) + '</b></div></div>' + targetRow(f);
+           '<div><small>' + esc(t('fs.togo')) + '</small><b>' + money(f.remaining) + '</b></div></div>' + targetRow(f) +
+           (f.basis ? '<p class="meta" style="margin:0 0 6px">' + esc(t(f.basis === 'collected' ? 'fs.basis.coll' : 'fs.basis.bal')) + '</p>' : '');
     } else {
       h += '<p class="hint">' + esc(t('fs.notarget')) + '</p>';
     }
@@ -1010,6 +1016,111 @@
     }
   }
 
+  // ---------- connection check ----------
+  var DIAG_MARK = { ok: '\u2713', bad: '\u2717', warn: '!', skip: '\u2013' };
+  function verNum(v) { return String(v || '0').split('.').map(function (x) { return parseInt(x, 10) || 0; }); }
+  function verLess(a, b) {
+    var x = verNum(a), y = verNum(b);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; }
+    return false;
+  }
+  function agoText(iso) {
+    var days = Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
+    return days <= 0 ? t('diag.today') : tn('diag.days', days);
+  }
+  async function diagChecks() {
+    var out = [];
+    var add = function (status, title, text) { out.push({ status: status, title: title, text: text }); };
+    add('ok', t('diag.app.t'), t('diag.app', { v: APP_VERSION }));
+    var api = conn && conn.api, goodLink = false;
+    if (!api) add('bad', t('diag.link.t'), t('diag.link.none'));
+    else if (!/^https:\/\/script\.google\.com\/macros\/s\/[^\/?#]+\/exec$/.test(api)) add('bad', t('diag.link.t'), t('diag.link.bad'));
+    else { goodLink = true; add('ok', t('diag.link.t'), t('diag.link.ok')); }
+    var online = navigator.onLine;
+    add(online ? 'ok' : 'bad', t('diag.net.t'), online ? t('diag.net.ok') : t('diag.net.bad'));
+
+    // does the script answer at all, and which version is it?
+    var reached = false, ver = '';
+    if (!goodLink || !online) add('skip', t('diag.ping.t'), t('diag.skip'));
+    else {
+      var timer = null;
+      try {
+        var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        if (ctl) timer = setTimeout(function () { ctl.abort(); }, 12000);
+        var r = await fetch(api + '?ping=1', ctl ? { signal: ctl.signal } : undefined);
+        var txt = await r.text();
+        var j = null; try { j = JSON.parse(txt); } catch (e) { j = null; }
+        if (j && j.ok) { reached = true; ver = j.version || ''; add('ok', t('diag.ping.t'), t('diag.ping.ok', { v: ver || t('diag.ver.unknown') })); }
+        else add('bad', t('diag.ping.t'), t('diag.ping.page'));
+      } catch (e) {
+        add('bad', t('diag.ping.t'), e && e.name === 'AbortError' ? t('diag.ping.slow') : t('diag.ping.unreach'));
+      }
+      if (timer) clearTimeout(timer);
+    }
+    if (!reached) add('skip', t('diag.ver.t'), t('diag.skip'));
+    else if (!ver || verLess(ver, MIN_SCRIPT)) add('bad', t('diag.ver.t'), t('diag.ver.old', { v: ver || t('diag.ver.unknown') }));
+    else add('ok', t('diag.ver.t'), t('diag.ver.ok', { v: ver }));
+
+    // signed in? and what the script says about itself
+    var h = null;
+    if (!conn || !conn.token) add(reached ? 'warn' : 'skip', t('diag.auth.t'), reached ? t('diag.auth.none') : t('diag.skip'));
+    else if (!reached) add('skip', t('diag.auth.t'), t('diag.skip'));
+    else {
+      try {
+        var res = await Core.api(conn, 'health');
+        if (res && res.ok) { h = res; add('ok', t('diag.auth.t'), t('diag.auth.ok', { person: conn.person })); }
+        else if (res && res.error === 'Not authorised') add('bad', t('diag.auth.t'), t('diag.auth.bad'));
+        else if (res && /unknown action/i.test(res.error || '')) add('bad', t('diag.auth.t'), t('diag.ver.old', { v: ver || t('diag.ver.unknown') }));
+        else add('bad', t('diag.auth.t'), errText((res && res.error) || ''));
+      } catch (e) { add('bad', t('diag.auth.t'), t('diag.ping.page')); }
+    }
+    if (h) {
+      var missing = Object.keys(h.triggers || {}).filter(function (k) { return !h.triggers[k]; });
+      if (missing.length) add('warn', t('diag.jobs.t'), t('diag.jobs.bad', { list: missing.map(function (k) { return t('diag.job.' + k); }).join(', ') }));
+      else add('ok', t('diag.jobs.t'), t('diag.jobs.ok'));
+      var lb = h.lastBackup;
+      if (!lb) add('warn', t('diag.backup.t'), t('diag.backup.none'));
+      else if (!lb.ok) add('bad', t('diag.backup.t'), t('diag.backup.fail', { err: lb.error || '' }));
+      else if (Date.now() - new Date(lb.at).getTime() > 10 * 864e5) add('warn', t('diag.backup.t'), t('diag.backup.old', { when: agoText(lb.at) }));
+      else add('ok', t('diag.backup.t'), t('diag.backup.ok', { when: agoText(lb.at) }));
+      if (typeof h.emailQuota === 'number') add(h.emailQuota < 10 ? 'warn' : 'ok', t('diag.mail.t'), t(h.emailQuota < 10 ? 'diag.mail.low' : 'diag.mail.ok', { n: h.emailQuota }));
+      if (h.missingTabs && h.missingTabs.length) add('bad', t('diag.tabs.t'), t('diag.tabs.bad', { list: h.missingTabs.join(', ') }));
+      else add('ok', t('diag.tabs.t'), t('diag.tabs.ok'));
+    }
+    var q = [];
+    try { q = await Core.qAll(); } catch (e) { q = []; }
+    var failed = q.filter(function (e) { return e.failed; }).length, waiting = q.length - failed;
+    if (failed) add('bad', t('diag.queue.t'), t('diag.queue.fail', { n: failed }) + (waiting ? ' ' + t('diag.queue.wait', { n: waiting }) : ''));
+    else if (waiting) add('warn', t('diag.queue.t'), t('diag.queue.wait', { n: waiting }));
+    else add('ok', t('diag.queue.t'), t('diag.queue.ok'));
+    return out;
+  }
+  function renderDiag() {
+    $('diagList').innerHTML = diagItems.map(function (x) {
+      return '<div class="drow ' + x.status + '"><span class="dmark">' + DIAG_MARK[x.status] + '</span><div><b>' + esc(x.title) + '</b><div class="meta">' + esc(x.text) + '</div></div></div>';
+    }).join('');
+    var bad = diagItems.filter(function (x) { return x.status === 'bad'; }).length, warn = diagItems.filter(function (x) { return x.status === 'warn'; }).length;
+    $('diagSummary').textContent = bad ? tn('diag.summary.bad', bad) : warn ? t('diag.summary.warn') : t('diag.summary.ok');
+  }
+  var diagRunId = 0;
+  async function runDiag() {
+    var id = ++diagRunId;
+    $('diagRun').disabled = true; $('diagMsg').textContent = ''; $('diagText').hidden = true;
+    $('diagSummary').textContent = t('diag.running'); $('diagList').innerHTML = '';
+    var items = await diagChecks();
+    if (id !== diagRunId) return;
+    diagItems = items; renderDiag(); $('diagRun').disabled = false;
+  }
+  function diagReport() {
+    var mark = { ok: 'OK', bad: 'PROBLEM', warn: 'CHECK', skip: 'SKIPPED' };
+    var link = conn && conn.api ? conn.api.replace(/\/macros\/s\/[^\/]+\//, '/macros/s/...id.../') : 'none';
+    var lines = [t('diag.report.head'), new Date().toISOString(), 'App ' + APP_VERSION + ' / ' + (navigator.userAgent || '').slice(0, 80), 'Link: ' + link, ''];
+    diagItems.forEach(function (x) { lines.push('[' + mark[x.status] + '] ' + x.title + ': ' + x.text); });
+    return lines.join('\n');
+  }
+  function openDiag() { diagFrom = screen; diagOpen = true; $('diag').hidden = false; SCREENS.forEach(function (n) { $(n).hidden = true; }); runDiag(); }
+  function closeDiag() { diagOpen = false; $('diag').hidden = true; route(); }
+
   // ---------- events ----------
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
@@ -1043,6 +1154,14 @@
   $('refPeriod').addEventListener('change', loadSummary);
   $('histRefresh').addEventListener('click', function () { loadHistory(); });
 
+  $('diagLink').addEventListener('click', openDiag);
+  $('diagBack').addEventListener('click', closeDiag);
+  $('diagRun').addEventListener('click', runDiag);
+  $('diagCopy').addEventListener('click', async function () {
+    var text = diagReport();
+    try { await navigator.clipboard.writeText(text); $('diagText').hidden = true; $('diagMsg').textContent = t('diag.copied'); }
+    catch (e) { $('diagText').value = text; $('diagText').hidden = false; $('diagText').select(); $('diagMsg').textContent = t('diag.copyfail'); }
+  });
   $('langBtn').addEventListener('click', async function () { lang = lang === 'ur' ? 'en' : 'ur'; await Core.kvSet('lang', lang); applyLang(); });
   $('bioToggle').addEventListener('click', function () { if (bioRec) disableBio(); else enableBio(); });
   $('bioBtn').addEventListener('click', bioUnlock);
