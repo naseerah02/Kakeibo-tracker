@@ -1,0 +1,31 @@
+// Runs every test file and prints one line for each, then a total. Exit code 1 if anything failed.
+//   npm test             short report (failures are shown in full)
+//   npm run test:verbose every check
+// The tests look for Code.gs and offline-app/ in the folder above this one (or in TRACKER_DIR).
+const { spawnSync } = require('child_process'), path = require('path');
+const verbose = process.argv.includes('--verbose');
+const suites = [
+  ['test_statement.js',        'Backend: fund statement, deposits, Funds ledger formulas'],
+  ['test_rep.js',              'Backend: funds overview, year report, monthly scorecard'],
+  ['test_targets.js',          'Backend: what a fund target counts (collected or balance)'],
+  ['test_health.js',           'Backend: version, health check, weekly backup, scheduled jobs'],
+  ['test_dep.js',              'App: deposits, funds tab, reports tab, offline'],
+  ['test_diag.js',             'App: connection check'],
+  ['test_limits_bio_urdu.js',  'App: category limits, fingerprint lock, Urdu'],
+];
+let passed = 0, total = 0, bad = 0;
+console.log('Expense tracker tests\n');
+for (const [file, label] of suites) {
+  const r = spawnSync(process.execPath, [path.join(__dirname, file)], { encoding: 'utf8', env: process.env, timeout: 180000 });
+  const out = (r.stdout || '') + (r.stderr || '');
+  const m = out.match(/(\d+)\/(\d+) checks passed/);
+  const fails = out.split('\n').filter(l => /^FAIL|^BAD/.test(l));
+  const p = m ? +m[1] : 0, t = m ? +m[2] : 0;
+  const good = m && p === t && !fails.length && r.status === 0;
+  passed += p; total += t; if (!good) bad++;
+  console.log((good ? 'PASS  ' : 'FAIL  ') + String(m ? p + '/' + t : 'no result').padEnd(8) + label);
+  if (!good) { (fails.length ? fails : out.split('\n').slice(-12)).forEach(l => console.log('        ' + l.slice(0, 220))); }
+  else if (verbose) console.log(out.split('\n').filter(l => /^PASS/.test(l)).map(l => '        ' + l.slice(0, 200)).join('\n'));
+}
+console.log('\n' + passed + ' of ' + total + ' checks passed' + (bad ? ', ' + bad + ' suite(s) with problems' : ''));
+process.exit(bad ? 1 : 0);
