@@ -1,0 +1,35 @@
+# Tests for the expense tracker
+
+These are automated checks for `Code.gs` and the app in `offline-app/`. They run on your computer against **pretend phones and a pretend Google sheet**, so they never touch your real sheet or your family's data.
+
+They do not replace trying the app on a real phone (see the checklist in the main README), but they catch most mistakes before you upload anything.
+
+## Running them
+
+You need [Node.js](https://nodejs.org) (version 18 or newer).
+
+1. Put this `tests` folder **next to** `Code.gs` and the `offline-app` folder.
+2. Open a terminal in the `tests` folder and run, once: `npm install`
+3. Run the checks: `npm test` (or `npm run test:verbose` to see every check)
+
+If your files are somewhere else, set `TRACKER_DIR` to the folder that holds `Code.gs` and `offline-app`, for example `TRACKER_DIR=/path/to/project npm test`.
+
+You should see one line for each suite and a total. Any failure is printed in full, and the command ends with an error.
+
+## What each suite covers
+
+| File | What it checks |
+|---|---|
+| `test_statement.js` | The fund statement: deposits (monthly collection and the Deposit button) kept apart from spending, entries from before the ledger, the Funds tab formulas |
+| `test_targets.js` | What a fund's target counts (Settings column Q): paying out must not lower a Collected fund's progress but does lower a Balance fund's; the reminder emails and the Dashboard formula follow the same rule |
+| `test_rep.js` | The funds overview, the year report and the monthly scorecard, checked against figures worked out separately from the same data |
+| `test_health.js` | The version in the ping, the health check, the weekly backup (including keeping the newest 8 and a failing backup), the scheduled jobs and the menu |
+| `test_dep.js` | The app: Deposit to this fund, the Funds tab and overview, the Reports tab and year report, offline use and Urdu |
+| `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
+| `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
+
+## When to run them
+
+Run them after changing `Code.gs` or any file in `offline-app/`, before you deploy or upload. If a check fails after a change, the change probably broke something, and the message says what.
+
+When you add a feature, add checks for it to the matching file (or a new file, which you add to the list at the top of `run-all.js`).

@@ -1,0 +1,8 @@
+{
+  "name": "expense-tracker-tests",
+  "version": "2.9.0",
+  "private": true,
+  "description": "Automated checks for the family expense tracker (Code.gs and the offline app), run against pretend phones and a pretend Google sheet.",
+  "scripts": { "test": "node run-all.js", "test:verbose": "node run-all.js --verbose" },
+  "devDependencies": { "fake-indexeddb": "^6.2.8", "jsdom": "^31.0.1" }
+}
