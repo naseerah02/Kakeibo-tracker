@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.10)
+# Kakeibo Family Expense Tracker (Android, v2.11)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -52,7 +52,8 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Funds overview** | The Funds tab opens on **All funds**: every fund's balance, progress to its target and what to set aside, on one screen. |
 | **Backup** | Every Sunday the script saves a full copy of the whole sheet to a Drive folder and keeps the newest 8. A failed backup is logged and emailed. |
 | **Connection check** | A **Check connection** link on every screen tests each step between the phone and your script, says exactly what to fix, and makes a report you can paste into a message. |
-| **Automated tests** | A `tests` folder with 267 checks you can run on your computer before you change or upload anything. |
+| **Payment mode groups** | Payment modes sit in groups (Cash & Over-the-Counter, Cards, Bank Transfers & Rails, Mobile Wallets & EMIs, Billing & E-Commerce, International & Remittances). The app's box shows the groups, with what each mode is used for under it. The sheet, the Dashboard and the year report use the groups too. |
+| **Automated tests** | A `tests` folder with 316 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -61,7 +62,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Recurring** | Rent, subscriptions and instalments are added automatically each month. |
 | **Reflect** | A weekly or monthly reflection screen with your numbers and three Kakeibo questions, saved to the sheet. |
 | **Emails** | A weekly summary (Sunday evening) and a monthly summary (the 1st). |
-| **Dashboard** | Totals, charts by category, person, payment mode, day and week, Kakeibo split, funds, latest expenses. |
+| **Dashboard** | Totals, charts by category, person, payment group, day and week, Kakeibo split, funds, latest expenses. |
 
 ## How it works
 
@@ -117,7 +118,7 @@ tests/                     Automated checks (run on your computer, never uploade
 | Tab | Purpose |
 |---|---|
 | `Expenses` | One row per expense: Date, Month, Time, Category, Amount, Payment Mode, Remarks, Device Name, Person, ID, Kakeibo Type, Fund Action |
-| `Settings` | Summary email (B2), currency (B3), budget warning level (B4), categories with Kakeibo type, fixed flag and monthly limit (D to G), people with emails, payment modes, fund links and fund targets |
+| `Settings` | Summary email (B2), currency (B3), budget warning level (B4), categories with Kakeibo type, fixed flag and monthly limit (D to G), people with emails, payment modes with their group (J and K), fund links and fund targets |
 | `Plan` | One row per month: income, planned fixed costs, savings goal, and a monthly set-aside column for each fund (H to O) |
 | `Funds` | Monthly ledger with a collected, spent, balance and deposits column for each fund (rebuilt automatically from the funds listed in Settings) |
 | `Recurring` | Expenses added automatically every month |
@@ -164,7 +165,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.10"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.11"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -292,6 +293,14 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 
 **What changes for you.** A fund with nothing in column Q now counts **Collected**, so a fund you have paid money out of will show higher progress than before. To keep the old behaviour for a fund (for example an emergency fund), choose **Balance** in its column Q cell.
 
+### From version 2.10 to 2.11
+
+1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). It adds the **Payment group** heading in `Settings` column K and leaves your payment mode list alone.
+2. **Deploy > Manage deployments > pencil > New version > Deploy.**
+3. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
+4. In the sheet, **reload it**, then use **Expense Tracker > Load the grouped payment modes** once. Older names still in use are kept under **Older names**. See [Payment mode groups](#payment-mode-groups).
+5. Open the app online on each phone. The payment mode box shows the groups. **Check connection** should show script version 2.11.
+
 ---
 
 ## Daily use
@@ -304,7 +313,7 @@ The app has five tabs: **Add**, **History**, **Reports**, **Funds** and **Reflec
 2. Choose the **payment mode**. Date and time default to now and can be changed to backdate. Add **remarks** if you like.
 3. Tap **Save Record**.
 
-The app starts with your **last category and payment mode** selected.
+The app starts with your **last category and payment mode** selected. The payment mode box shows the modes **in groups**, and what the chosen mode is used for appears under it.
 
 **Favourites:** fill in the form (for example "Tea", Food & Dining, Cash, 50), tap **Save as favourite** and name it. It appears as a chip at the top of the Add tab. Tapping the chip fills the form, so you only confirm and save. Delete favourites under **Manage favourites** at the bottom. Favourites are stored on that phone only.
 
@@ -383,7 +392,7 @@ The numbers are kept on the phone, so a month you have already opened still show
 | **Scorecard: month by month** | One row per month with **Income**, **Spent**, **Left** and **Goal**, and a **Total** row. Figures are shortened (58.5k means 58,500). A tick means the goal was met, a cross that it was missed. A red *Spent* means that month went over its allowance, and a red *Left* that you spent more than you earned. |
 | **Highest and lowest spending month**, **Biggest single expense** | Quick highlights, with the amount, category, date, remarks and who paid. |
 | **Kakeibo split** and **Where the money went** | Needs, Wants, Culture and Extra for the year, and the top categories with their share of the year. |
-| **By person** and **By payment mode** | Who spent what, and how it was paid. |
+| **By person**, **By payment group** and **By payment mode** | Who spent what, and how it was paid: the groups (for example Cards, Mobile Wallets & EMIs) and the individual modes. |
 | **Funds this year** | For each fund that moved during the year: the balance at the start, collected, spent and the balance now. |
 
 Things to know about the year report:
@@ -568,7 +577,7 @@ Type the first day of any month into **Dashboard!B3** to view that month (it def
 
 - **Summary:** total spent, transactions, daily average, top category, fixed costs paid, invested/saved
 - **Household budget:** income, fixed costs, savings goal, free to spend, flexible spent, remaining (red when over), saved so far
-- **Tables and charts:** by category, Kakeibo split, weekly spending vs allowance, by person, by payment mode, daily spending
+- **Tables and charts:** by category, Kakeibo split, weekly spending vs allowance, by person, by payment group, daily spending
 - **Earmarked funds** and the **latest 10 expenses**
 
 If the dashboard looks wrong after a change, run `buildDashboard()`. It only rebuilds that tab.
@@ -751,6 +760,49 @@ Every **Sunday at about 2 am** the script makes a complete copy of your whole sh
 
 ---
 
+## Payment mode groups
+
+Payment modes are kept in **groups**, in `Settings`: column **J** is the mode and column **K** is its group.
+
+| Group | Modes |
+|---|---|
+| **Cash & Over-the-Counter** | Physical Cash (PKR), Cash on Delivery (COD), Agent / OTC Deposits |
+| **Cards** | Debit Cards, Credit Cards, Prepaid / Virtual Cards |
+| **Bank Transfers & Rails** | Raast (P2P & P2M), IBFT, RTGS (PRISM), Cheques & Pay Orders |
+| **Mobile Wallets & EMIs** | Telecom Wallets, Electronic Money Institutions (EMIs), Tap-to-Pay / X-Pay |
+| **Billing & E-Commerce** | 1Bill / Kuickpay, Payment Gateways, Buy Now, Pay Later (BNPL) |
+| **International & Remittances** | Cross-Border Transfers, Freelancer / Export Gateways |
+
+Each mode has a short note about what it is used for (for example that IBFT is 1LINK's 24/7 inter-bank transfer). In the sheet the note is a **cell note** on the mode: hover over the cell to read it.
+
+**Where you see the groups**
+
+- **In the app:** the payment mode box is split under the group headings. When you choose a mode, its note appears under the box. If the script is older and sends only a plain list, the box is an ordinary list and everything still works.
+- **In the Dashboard:** the payment table is now **by group**: the first seven groups in `Settings` column K, then **Other (no group)** for anything else, with a chart.
+- **In the year report:** **By payment group** (each group's total) comes before **By payment mode**.
+
+**Changing the list.** Edit `Settings` columns J and K: add a mode, rename one, or move it to another group by changing its group name. Groups appear in the order they first appear in the list, so keep the modes of a group together. A mode with an empty group goes under **Other**. A mode must be in the list to be offered in the app, and a payment mode that is not in the list is saved as `Other`.
+
+### Loading the grouped list on a sheet that already has entries
+
+New sheets start with the grouped list. If your sheet already has its own list, load the grouped one once:
+
+1. In the sheet use **Expense Tracker > Load the grouped payment modes** and answer **Yes**.
+2. The 18 modes and their groups replace the list in `Settings`. **Nothing is lost:** any payment mode that your entries, your recurring rows or your old list still use, and that is not in the new list, is kept under a group called **Older names** (for example `Cash` or `Bank Transfer`). Old entries stay valid and can still be edited. The message tells you which names were kept.
+3. Your entries are never changed by this step.
+
+### Folding an older name into a new mode
+
+To stop an older name splitting your reports, **merge** it into the matching new mode:
+
+1. Make a backup first: **Expense Tracker > Back up now**.
+2. Use **Expense Tracker > Merge an older payment mode**. It asks which older mode to replace (for example `Cash`), then which mode from your list should replace it (for example `Physical Cash (PKR)`), and asks you to confirm.
+3. Every entry and recurring row that says the older name is changed to the new one, and the older name is taken out of the list. This cannot be undone.
+
+Do this for each older name you want to retire. The older names are harmless if you leave them.
+
+---
+
 ## Check connection
 
 If something does not work, tap **Check connection** at the bottom of any screen. It is there on the first-time setup, sign-in and lock screens too, so you can use it even when the app cannot connect. It runs these steps in order and marks each one:
@@ -805,7 +857,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Categories, types, fixed flag | `Settings` columns D, E, F. They appear in the app the next time it is online. The dashboard shows the first 20 categories. |
 | People and emails | `Settings` columns H and I. Run `showLinks()` for new links |
 | Summary email | `Settings!B2` |
-| Payment modes | `Settings` column J (the dashboard shows the first 8) |
+| Payment modes and their groups | `Settings` columns J (mode) and K (group). See [Payment mode groups](#payment-mode-groups) |
 | Currency label | `Settings!B3`, then run `buildDashboard()` |
 | Budget warning level | `Settings!B4` (percentage of the allowance used, 50 to 99, default 80). It is also the level at which a category limit starts to warn |
 | Category limits | `Settings` column G, on the category's row. Leave empty for no limit |
@@ -823,7 +875,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v14` becomes `v15`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v15` becomes `v16`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -879,6 +931,10 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Google asks to "see, edit, create and delete all of your Google Drive files" | That is how Google words the permission for backups. The script only copies this sheet and manages its own backup folder. See [Backups](#backups). |
 | The backup failed | The Audit tab and an email give the reason. Run **Expense Tracker > Back up now** to try again. If it says access is needed, run `installTriggers` once in the editor and allow Drive. |
 | **Check connection** says the script is older than the app | The deployed script is not the latest. Paste the latest `Code.gs`, then deploy a **New version**. |
+| The payment mode box has no groups | Either the script has not been updated (deploy a **New version**; **Check connection** shows the script version) or the group column is empty. Use **Expense Tracker > Load the grouped payment modes**, or fill `Settings` column K. |
+| My old payment mode is under "Older names" | That is where modes that entries still use are kept when the grouped list is loaded. Use **Merge an older payment mode** to fold it into a new mode, or leave it. |
+| A payment shows as `Other` | The mode you chose is not in `Settings` column J, so it was saved as `Other`. Add it to the list. |
+| The Dashboard's payment table shows "Other (no group)" | A mode has no group in column K, or there are more than seven groups. Give every mode a group, or keep to seven groups. |
 | An entry is missing from History | Only your own entries with an ID appear, and only the latest 40. |
 | No budget banner | The `Plan` tab has no income for the current month. |
 | Recurring expense was not added | `Active` must be `Yes`, the start month must have begun, and `installTriggers` must have been run. Check the day of month. |
@@ -898,7 +954,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Platform | Android with Chrome. iPhone is not supported by this version. |
 | Dashboard category rows | 20 |
 | People on the dashboard | 8 (sign-in works for up to 19 names) |
-| Payment modes on the dashboard | 8 |
+| Payment modes | 39 (`Settings` rows 2 to 40), in any number of groups. The Dashboard table shows the first 7 groups and adds everything else under "Other (no group)" |
 | Funds | 8 (Zakat and Qurbani to start with) |
 | Plan months | 36 rows; the `Funds` ledger covers 36 months from the first Plan month |
 | History | Your latest 40 entries that have an ID |
@@ -924,13 +980,13 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.10"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.11"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
 | `otp_request` | no | `person` | `{"ok":true}` (the same reply whether or not the person exists) |
 | `otp_verify` | no | `person`, `code`, `deviceId`, `label` | `{"ok":true,"token":"...","person":"Ali"}` |
-| `config` | yes | none | currency, categories, types, fixed list, payments, `funds`, `fundTargets`, `warnAt`, `lockSeconds`, `budget` (including `weekAllowance` and `limits`) |
+| `config` | yes | none | currency, categories, types, fixed list, `payments` (the payment mode names, in group order), `paymentGroups` (`[{group, modes:[{name, note}]}]`), `funds`, `fundTargets`, `warnAt`, `lockSeconds`, `budget` (including `weekAllowance` and `limits`) |
 | `save` (default) | yes | `amount`, `category`, `type`, `payment`, `remarks`, `device`, `date`, `time`, `id`, and optionally `fundAction` | `{"ok":true,"type":...,"fixed":...,"saving":...,"deposit":...,"fund":...,"budget":{...}}`. With `fundAction: "deposit"` the entry is a deposit to a fund: the category must be a fund's own category (otherwise `Invalid deposit`) and the type becomes Savings |
 | `recent` | yes | none | `{"ok":true,"entries":[...]}` (own entries) |
 | `update` | yes | `id` plus the `save` fields | `{"ok":true,"budget":{...}}` |
@@ -943,6 +999,7 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 | `reflect` | yes | `kind` (`Weekly`/`Monthly`), `date`, `q1`, `q2`, `q3`, `id` | `{"ok":true}` |
 
 - `date` accepts `YYYY-MM-DD` or `DD/MM/YYYY`; `time` is `HH:mm`. Both default to now.
+- `year_report` includes `payGroups` (the year's spending added up by payment group) next to `payments` (by mode).
 - `recent` entries carry a `deposit` flag (true for Recurring collections and manual deposits).
 - `budget.limits` is a list of `{category, limit, spent}` for the month, one for each category that has a limit. It is present even when no Plan covers the month.
 - The person on an entry always comes from the token, never from the request.
@@ -991,10 +1048,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **267 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **316 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the seven suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the nine suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

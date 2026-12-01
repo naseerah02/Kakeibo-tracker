@@ -7,8 +7,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,ms=3000){const t=Date.now();while(Date.now()-t<ms){try{if(await fn())return true;}catch(e){}await sleep(25);}return false;}
 const API='https://script.google.com/macros/s/AKX/exec';
 const allTriggers={runRecurring:true,checkFundReminders:true,sendWeeklySummary:true,sendMonthlySummary:true,runBackup:true};
-const S={offline:false,tokens:new Set(),n:0,saveErr:null,ping:{mode:'ok',version:'2.10'},health:null};
-const okHealth=()=>({ok:true,version:'2.10',now:new Date().toISOString(),tz:'Asia/Karachi',triggers:Object.assign({},allTriggers),emailQuota:90,lastBackup:{at:new Date().toISOString(),ok:true,name:'Expense Tracker backup x',kept:3},missingTabs:[],expenseRows:10});
+const S={offline:false,tokens:new Set(),n:0,saveErr:null,ping:{mode:'ok',version:'2.11'},health:null};
+const okHealth=()=>({ok:true,version:'2.11',now:new Date().toISOString(),tz:'Asia/Karachi',triggers:Object.assign({},allTriggers),emailQuota:90,lastBackup:{at:new Date().toISOString(),ok:true,name:'Expense Tracker backup x',kept:3},missingTabs:[],expenseRows:10});
 function server(b){
   if(b.action==='otp_request') return {ok:true};
   if(b.action==='otp_verify'){ if(b.code==='123456'){const t='TOKEN-'+(++S.n)+'-'.padEnd(30,'x'); S.tokens.add(t); return {ok:true,token:t,person:'Ali'};} return {ok:false,error:'bad'}; }
@@ -67,7 +67,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   // ---- a good link, signed in
   dom=mkDom('https://app.example/expenses/?api='+encodeURIComponent(API)+'&person=Ali',idb); w=dom.window; d=w.document; $=id=>d.getElementById(id);
   await until(()=>shown()==='activate'); await open();
-  ok(row('Your link').s==='ok'&&row('Internet').s==='ok'&&row('Google script').s==='ok'&&row('Google script').x==='The script answered (version 2.10).'&&row('Script version').s==='ok'&&row('Sign-in').s==='warn'&&row('Sign-in').x==='This phone is not signed in yet.','before signing in: link, internet, script and version are fine; sign-in is a warning');
+  ok(row('Your link').s==='ok'&&row('Internet').s==='ok'&&row('Google script').s==='ok'&&row('Google script').x==='The script answered (version 2.11).'&&row('Script version').s==='ok'&&row('Sign-in').s==='warn'&&row('Sign-in').x==='This phone is not signed in yet.','before signing in: link, internet, script and version are fine; sign-in is a warning');
   $('diagBack').click(); $('otpSend').click(); await until(()=>!$('otpBox').hidden); $('otpCode').value='123456'; $('otpVerify').click(); await until(()=>shown()==='pinSet');
   $('pin1').value='4821'; $('pin2').value='4821'; $('pinSave').click(); await until(()=>shown()==='main');
   ok(!!$('diagLink')&&!$('diagLink').hidden,'the link is there on the main screen too');
@@ -81,9 +81,9 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   S.ping={mode:'abort'}; await run(); ok(row('Google script').x==='The script did not answer in time. Try again in a minute.','no answer in time');
   S.ping={mode:'ok',version:''}; await run(); ok(row('Script version').s==='bad'&&row('Script version').x.includes('older than this app (version unknown)')&&row('Script version').x.includes('Paste the latest Code.gs'),'a script with no version is too old: says what to do');
   S.ping={mode:'ok',version:'2.8'}; await run(); ok(row('Script version').x.includes('(version 2.8)'),'an older version number is named');
-  S.ping={mode:'ok',version:'2.11'}; await run(); ok(row('Script version').s==='ok','2.11 counts as newer than 2.10 (numbers, not text)');
-  S.ping={mode:'ok',version:'2.9'}; await run(); ok(row('Script version').s==='bad'&&row('Script version').x.includes('(version 2.9)'),'2.9 is older than 2.10 even though 9 is more than 1 as text');
-  S.ping={mode:'ok',version:'2.10'};
+  S.ping={mode:'ok',version:'2.12'}; await run(); ok(row('Script version').s==='ok','2.12 counts as newer than 2.11 (numbers, not text)');
+  S.ping={mode:'ok',version:'2.9'}; await run(); ok(row('Script version').s==='bad'&&row('Script version').x.includes('(version 2.9)'),'2.9 is older than 2.11 even though 9 is more than 1 as text');
+  S.ping={mode:'ok',version:'2.11'};
   S.health=()=>({ok:false,error:'Unknown action'}); await run(); ok(row('Sign-in').s==='bad'&&row('Sign-in').x.includes('older than this app'),'a deployment that does not know the health check is an old version');
   S.health=()=>({ok:false,error:'Not authorised'}); await run(); ok(row('Sign-in').s==='bad'&&row('Sign-in').x.includes('not signed in, or it was removed'),'a phone the script no longer accepts');
   S.health=()=>({ok:false,error:'Locked'}); await run(); ok(row('Sign-in').s==='bad','another error from the script is shown as a problem');
@@ -107,7 +107,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   $('diagCopy').click(); await sleep(60);
   ok(!$('diagText').hidden&&$('diagText').value.startsWith('Expense tracker connection report')&&$('diagMsg').textContent==='Press and hold the text below to copy it.','without clipboard access the report is shown in a box to copy');
   const rep=$('diagText').value;
-  ok(rep.includes('[OK] Google script: The script answered (version 2.10).')&&rep.includes('[PROBLEM] Waiting entries')&&rep.includes('App 2.10'),'the report lists every step with OK / PROBLEM / CHECK');
+  ok(rep.includes('[OK] Google script: The script answered (version 2.11).')&&rep.includes('[PROBLEM] Waiting entries')&&rep.includes('App 2.11'),'the report lists every step with OK / PROBLEM / CHECK');
   ok(!rep.includes('AKX')&&rep.includes('/macros/s/...id.../exec')&&!rep.includes('TOKEN'),'the script id and the sign-in key are not in the report');
   w.close();
   const clip={}; dom=mkDom('https://app.example/expenses/',idb,{clipboard:clip}); w=dom.window; d=w.document; $=id=>d.getElementById(id);

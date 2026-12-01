@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.10';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.12';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -65,7 +65,27 @@ const DEFAULT_CATEGORIES = [
   ['Investment 📈', 'Savings', 'No'],
   ['Other 📦', 'Extra', 'No']
 ];
-const DEFAULT_PAYMENT_MODES = ['Cash', 'Debit Card', 'Credit Card', 'Bank Transfer', 'Raast', 'Easypaisa', 'JazzCash', 'Other'];
+// Payment modes, in groups: [group, mode, what it is used for]. The group is Settings column K, the note is a cell note on the mode.
+const DEFAULT_PAYMENT_GROUPS = [
+  ['Cash & Over-the-Counter', 'Physical Cash (PKR)', 'Primary mode for retail, markets, and everyday transactions.'],
+  ['Cash & Over-the-Counter', 'Cash on Delivery (COD)', 'Dominant payment method for domestic e-commerce orders.'],
+  ['Cash & Over-the-Counter', 'Agent / OTC Deposits', 'Cash payments made via retail agents (e.g., Omni, HBL Konnect, JazzCash/Easypaisa retailers).'],
+  ['Cards', 'Debit Cards', 'Issued on PayPak (domestic), Visa, Mastercard, and UnionPay networks for ATM, POS, and online use.'],
+  ['Cards', 'Credit Cards', 'Visa, Mastercard, and UnionPay cards used for POS, e-commerce, and installment plans.'],
+  ['Cards', 'Prepaid / Virtual Cards', 'Issued by banks and wallets (e.g., SadaPay, NayaPay) for online and international transactions.'],
+  ['Bank Transfers & Rails', 'Raast (P2P & P2M)', 'State Bank of Pakistan’s instant, free payment rail using IBAN, mobile number aliases, or Raast QR codes.'],
+  ['Bank Transfers & Rails', 'IBFT', '1LINK’s 24/7 Inter-Bank Funds Transfer via mobile banking apps and internet portals.'],
+  ['Bank Transfers & Rails', 'RTGS (PRISM)', 'High-value, real-time gross settlement for corporate and large interbank transfers.'],
+  ['Bank Transfers & Rails', 'Cheques & Pay Orders', 'Traditional paper instruments used for business, real estate, and formal settlements.'],
+  ['Mobile Wallets & EMIs', 'Telecom Wallets', 'JazzCash, Easypaisa, UPaisa, and Zindigi for transfers, bills, QR, and merchant checkouts.'],
+  ['Mobile Wallets & EMIs', 'Electronic Money Institutions (EMIs)', 'NayaPay and SadaPay offering app-based accounts, IBANs, and linked Visa/Mastercard debit cards.'],
+  ['Mobile Wallets & EMIs', 'Tap-to-Pay / X-Pay', 'Google Wallet (supporting tokenized local Visa/Mastercard cards) and bank NFC tap-to-pay apps.'],
+  ['Billing & E-Commerce', '1Bill / Kuickpay', 'Voucher-based invoice payments settled via banking apps, wallets, ATMs, or over the counter.'],
+  ['Billing & E-Commerce', 'Payment Gateways', 'Hosted checkouts and APIs such as PayFast, Safepay, NIFT ePay, XPay, and bank gateways (HBL, Alfalah, MCB).'],
+  ['Billing & E-Commerce', 'Buy Now, Pay Later (BNPL)', 'Short-term installment services (e.g., QistBazaar, BaadMay, KalPay, and bank card installment plans).'],
+  ['International & Remittances', 'Cross-Border Transfers', 'SWIFT wire transfers, Roshan Digital Account (RDA) channels, and remittance operators (Western Union, MoneyGram, Wise, Remitly).'],
+  ['International & Remittances', 'Freelancer / Export Gateways', 'Payoneer, Elevate Pay, and SadaBiz payment links for receiving international client funds.']
+];
 
 /** Run once: creates the tabs, headers, lists, plan table, and a random secret key. */
 function setup() {
@@ -91,11 +111,12 @@ function setup() {
     ]);
     st.getRange('D1:F1').setValues([['Categories', 'Kakeibo type', 'Fixed cost?']]).setFontWeight('bold');
     st.getRange('H1:I1').setValues([['People', 'Email']]).setFontWeight('bold');
-    st.getRange('J1').setValue('Payment modes').setFontWeight('bold');
+    st.getRange('J1:K1').setValues([['Payment modes', 'Payment group']]).setFontWeight('bold');
     st.getRange(2, 4, DEFAULT_CATEGORIES.length, 3).setValues(DEFAULT_CATEGORIES);
     st.getRange('H2:I4').setValues([['Person 1', ''], ['Person 2', ''], ['Person 3', '']]);
-    st.getRange(2, 10, DEFAULT_PAYMENT_MODES.length, 1).setValues(DEFAULT_PAYMENT_MODES.map(c => [c]));
-    st.autoResizeColumns(1, 10);
+    st.getRange(2, 10, DEFAULT_PAYMENT_GROUPS.length, 2).setValues(DEFAULT_PAYMENT_GROUPS.map(r => [r[1], r[0]]));
+    st.getRange(2, 10, DEFAULT_PAYMENT_GROUPS.length, 1).setNotes(DEFAULT_PAYMENT_GROUPS.map(r => [r[2]]));
+    st.autoResizeColumns(1, 11);
   }
   // Re-applied on every run so older sheets accept newly added types such as Savings.
   st.getRange('E2:E40').setDataValidation(
@@ -137,6 +158,9 @@ function setup() {
     st.getRange('G2:G40').setNumberFormat('#,##0');
   }
   st.getRange('G2:G40').setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThan(0).setAllowInvalid(false).build());
+
+  // Older sheets: the payment modes list gets a group column. To fill it with the grouped list use Expense Tracker > Load the grouped payment modes.
+  if (!String(st.getRange('K1').getValue())) st.getRange('K1').setValue('Payment group').setFontWeight('bold');
 
   // Earmarked funds: each fund is linked to one category (payments are logged in the form as that category)
   if (!String(st.getRange('L1').getValue())) {
@@ -255,6 +279,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Install the scheduled emails and reminders', 'installTriggers')
     .addItem('Send a test email', 'sendTestEmail')
+    .addSeparator()
+    .addItem('Load the grouped payment modes', 'loadPaymentGroups')
+    .addItem('Merge an older payment mode', 'mergePaymentMode')
     .addSeparator()
     .addItem('Back up now', 'backupNow')
     .addItem('Open the backup folder', 'openBackupFolder')
@@ -404,6 +431,11 @@ function route_(p) {
     case 'fund_statement': return fundStatement_(p);
     case 'funds_overview': return fundsOverview_();
     case 'health': return healthCheck_();
+    case 'zakat_get': return zakatGet_();
+    case 'zakat_save': return zakatSave_(p, auth);
+    case 'zakat_paid': return zakatPaidFor_(p);
+    case 'zakat_snapshot': return zakatSnapshot_(auth);
+    case 'zakat_apply_target': return zakatApplyTarget_(p, auth);
     case 'year_report': return yearReport_(p);
     case 'reflect': return saveReflection_(p, auth);
     default: return { ok: false, error: 'Unknown action' };
@@ -421,6 +453,7 @@ function configFor_(auth) {
     fixed: cfg.fixed,
     kakeiboTypes: KAKEIBO_TYPES,
     payments: cfg.payments,
+    paymentGroups: cfg.paymentGroups,
     lockSeconds: LOCK_SECONDS,
     warnAt: cfg.warnAt,
     funds: cfg.funds.map(function (f) { return { name: f.name, category: f.category }; }),
@@ -907,6 +940,13 @@ function yearReport_(p) {
     .map(function (c) { return { category: c.category, amount: c.amount, pct: spentTotal > 0 ? rnd(c.amount / spentTotal * 100) : 0, avg: months.length ? rnd(c.amount / months.length) : 0 }; });
   const rank = function (o, key) { return Object.keys(o).map(function (k) { const x = { amount: rnd(o[k]) }; x[key] = k; return x; }).sort(function (a, b) { return b.amount - a.amount; }); };
 
+  // the payment modes added up by group (a mode that is not in a group, or no longer in the list, counts under "Other")
+  const groupOf = {};
+  cfg.paymentGroups.forEach(function (g) { g.modes.forEach(function (m) { groupOf[norm_(m.name)] = g.group; }); });
+  const byGroup = {};
+  Object.keys(agg.pays).forEach(function (mode) { const g = groupOf[norm_(mode)] || 'Other'; byGroup[g] = (byGroup[g] || 0) + agg.pays[mode]; });
+  const payGroups = rank(byGroup, 'group');
+
   // what each fund did during the year, from the Funds ledger
   const led = readLedger_(), funds = [];
   if (led) {
@@ -933,7 +973,7 @@ function yearReport_(p) {
 
   return { ok: true, v: 1, year: year, months: months, totals: totals,
            byType: { Needs: rnd(agg.byType.Needs), Wants: rnd(agg.byType.Wants), Culture: rnd(agg.byType.Culture), Extra: rnd(agg.byType.Extra) },
-           categories: catList, people: rank(agg.people, 'person'), payments: rank(agg.pays, 'mode'), biggest: agg.biggest, funds: funds, prev: prev };
+           categories: catList, people: rank(agg.people, 'person'), payments: rank(agg.pays, 'mode'), payGroups: payGroups, biggest: agg.biggest, funds: funds, prev: prev };
 }
 
 // ======================================================================
@@ -1350,6 +1390,321 @@ function installTriggers() {
 }
 
 // ======================================================================
+// Zakat helper
+// ======================================================================
+// A calculator, not a fatwa. The rules it follows (and which the user can change in the sheet or the app):
+//   - Zakat is 2.5% (1/40) of net zakatable wealth held for a lunar year, when that wealth reaches the nisab.
+//   - The nisab is 87.48 g of gold (7.5 tola) or 612.36 g of silver (52.5 tola), at the price per gram the user enters.
+//     Which standard to use is the user's choice (many use silver for mixed assets, gold when everything is in gold).
+//   - Net wealth = what is owned (gold, silver, cash, business, investments, money owed to you, and the funds you include)
+//     minus debts that are due. What counts as zakatable and as a deductible debt differs between schools, so every item is the user's own.
+//   - Zakat already paid (from the Zakat fund since a date, plus anything paid elsewhere, such as deducted by a bank) is taken off.
+
+const ZAKAT_SHEET = 'Zakat';
+const NISAB_SILVER_G = 612.36;   // 52.5 tola
+const NISAB_GOLD_G = 87.48;      // 7.5 tola
+const ZAKAT_ASSET_GROUPS = ['Cash and bank', 'Business', 'Investments', 'Money owed to you', 'Other'];
+const ZAKAT_DEBT_GROUP = 'Debts due';
+const ZAKAT_MAX_ITEMS = 100, ZAKAT_MAX_HISTORY = 60;
+
+/** A number the user typed: blank is 0, anything not a plain non-negative number is NaN. */
+function zakatParse_(v) {
+  const t = String(v === null || v === undefined ? '' : v).replace(/,/g, '').trim();
+  if (t === '') return 0;
+  const n = Number(t);
+  return isFinite(n) && n >= 0 && n < 1e13 ? n : NaN;
+}
+function zakatNum_(v) { const n = zakatParse_(v); return isNaN(n) ? 0 : n; }
+function zakatAddDays_(dateStr, n) {
+  const d = new Date(Date.UTC(+dateStr.slice(0, 4), +dateStr.slice(5, 7) - 1, +dateStr.slice(8, 10) + n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
+/** The fund that holds Zakat money: the one named in the Zakat tab, else a fund called Zakat, else one with "zakat" in its name or category. */
+function zakatFundOf_(cfg, name) {
+  const byName = function (n) { return cfg.funds.filter(function (f) { return norm_(f.name) === norm_(n); })[0]; };
+  if (String(name || '').trim()) { const f = byName(name); if (f) return f; }
+  return byName('zakat') || cfg.funds.filter(function (f) { return /zakat/i.test(f.name + ' ' + f.category); })[0] || null;
+}
+
+/**
+ * The calculation, in one place. settings: { standard, goldPrice, silverPrice, goldGrams, silverGrams, paidElsewhere, fundsOut:[names] };
+ * items: [{ type: 'asset'|'debt', amount }]; funds: [{ name, balance }]; paidFromFund: Zakat already paid out of the Zakat fund.
+ * Zakat is due on the whole net wealth (not only the part above the nisab) once it reaches the nisab. It is rounded up to the rupee.
+ */
+function zakatCalc_(settings, items, funds, paidFromFund) {
+  const rnd = Math.round;
+  const goldValue = rnd(settings.goldGrams * settings.goldPrice), silverValue = rnd(settings.silverGrams * settings.silverPrice);
+  let itemsAssets = 0, debts = 0;
+  items.forEach(function (it) { if (it.type === 'debt') debts += it.amount; else itemsAssets += it.amount; });
+  let fundsTotal = 0;
+  funds.forEach(function (f) { if ((settings.fundsOut || []).map(norm_).indexOf(norm_(f.name)) === -1) fundsTotal += f.balance; });
+  itemsAssets = rnd(itemsAssets); debts = rnd(debts); fundsTotal = rnd(fundsTotal);
+  const assets = goldValue + silverValue + itemsAssets + fundsTotal;
+  const net = Math.max(0, assets - debts);
+  const nisabSilver = settings.silverPrice > 0 ? rnd(NISAB_SILVER_G * settings.silverPrice) : null;
+  const nisabGold = settings.goldPrice > 0 ? rnd(NISAB_GOLD_G * settings.goldPrice) : null;
+  const dueAt = function (nisab) { return nisab !== null && net > 0 && net >= nisab ? Math.ceil(net / 40 - 1e-9) : 0; };
+  const nisab = settings.standard === 'gold' ? nisabGold : nisabSilver;
+  const due = dueAt(nisab);
+  const paidTotal = rnd(paidFromFund + settings.paidElsewhere);
+  return { goldValue: goldValue, silverValue: silverValue, itemsAssets: itemsAssets, fundsTotal: fundsTotal, assets: assets, debts: debts, net: net,
+           standard: settings.standard, nisab: nisab, nisabSilver: nisabSilver, nisabGold: nisabGold,
+           status: nisab === null ? 'need-price' : (due > 0 ? 'due' : 'below'),
+           due: due, dueSilver: nisabSilver === null ? null : dueAt(nisabSilver), dueGold: nisabGold === null ? null : dueAt(nisabGold),
+           paid: { fromFund: rnd(paidFromFund), elsewhere: rnd(settings.paidElsewhere), total: paidTotal }, remaining: Math.max(0, due - paidTotal) };
+}
+
+/** The Zakat tab, made on first use: the settings (A4:B13), the items (A15:G115) and the saved yearly records (J15:Q75). */
+function ensureZakatSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(ZAKAT_SHEET);
+  if (sh) return sh;
+  sh = ss.insertSheet(ZAKAT_SHEET);
+  const zf = zakatFundOf_(getConfig_(), '');
+  sh.getRange('A1').setValue('Zakat calculator').setFontSize(16).setFontWeight('bold');
+  sh.getRange('A2').setValue('A calculator, not a fatwa. The figures are yours; ask a scholar about anything you are unsure of. Edit it in the app (Funds > Zakat calculator) or here.');
+  sh.getRange(4, 1, 10, 1).setValues([['Nisab standard (silver or gold)'], ['Gold price per gram (PKR)'], ['Silver price per gram (PKR)'], ['Gold owned (grams)'], ['Silver owned (grams)'],
+    ['Zakat date (yyyy-mm-dd)'], ['Count Zakat payments since (yyyy-mm-dd)'], ['Zakat fund'], ['Zakat paid elsewhere (PKR)'], ['Funds left out (names, comma separated)']]);
+  sh.getRange(4, 2, 10, 1).setValues([['silver'], [0], [0], [0], [0], [''], [''], [zf ? zf.name : ''], [0], [zf ? zf.name : '']]);
+  sh.getRange('A4:A13').setFontWeight('bold');
+  sh.getRange('A15:G15').setValues([['ID', 'Type', 'Group', 'Description', 'Amount (PKR)', 'Notes', 'Updated by']]).setFontWeight('bold');
+  sh.getRange('J15:Q15').setValues([['Date saved', 'Zakat date', 'Zakatable wealth', 'Nisab', 'Standard', 'Zakat due', 'Paid', 'Saved by']]).setFontWeight('bold');
+  return sh;
+}
+
+function zakatRead_() {
+  const sh = ensureZakatSheet_();
+  const v = sh.getRange(4, 2, 10, 1).getValues().map(function (r) { return r[0]; });
+  const dateOf = function (x) { return x instanceof Date ? dayStr_(x) : (cleanDate_(x) || ''); };
+  const settings = { standard: String(v[0]).trim().toLowerCase() === 'gold' ? 'gold' : 'silver', goldPrice: zakatNum_(v[1]), silverPrice: zakatNum_(v[2]),
+    goldGrams: zakatNum_(v[3]), silverGrams: zakatNum_(v[4]), zakatDate: dateOf(v[5]), paidFrom: dateOf(v[6]), zakatFund: String(v[7] || '').trim(),
+    paidElsewhere: zakatNum_(v[8]), fundsOut: String(v[9] || '').split(',').map(function (x) { return x.trim(); }).filter(String) };
+  const items = [];
+  sh.getRange(16, 1, ZAKAT_MAX_ITEMS, 7).getValues().forEach(function (r) {
+    if (!String(r[0] || '').trim() && !String(r[3] || '').trim()) return;
+    items.push({ id: String(r[0] || '').trim(), type: String(r[1]).toLowerCase() === 'debt' ? 'debt' : 'asset', group: String(r[2] || ''),
+                 description: String(r[3] || ''), amount: zakatNum_(r[4]), note: String(r[5] || ''), by: String(r[6] || '') });
+  });
+  return { settings: settings, items: items };
+}
+
+/** What has been paid out of the Zakat fund (spending only, never deposits) from a date until now. */
+function zakatPaid_(fund, from) {
+  const ex = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = ex.getLastRow();
+  let sum = 0;
+  if (last > 1) {
+    ex.getRange(2, 1, last - 1, 12).getValues().forEach(function (r) {
+      if (!(r[0] instanceof Date) || String(r[3]) !== fund.category) return;
+      if (String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit') return;
+      if (dayStr_(r[0]) >= from) sum += Number(r[4]) || 0;
+    });
+  }
+  return Math.round(sum);
+}
+
+function zakatHistory_() {
+  const sh = ensureZakatSheet_(), out = [];
+  sh.getRange(16, 10, ZAKAT_MAX_HISTORY, 8).getValues().forEach(function (r) {
+    if (!r[0] && !r[1] && !r[5]) return;
+    out.push({ saved: r[0] instanceof Date ? dayStr_(r[0]) : String(r[0] || ''), zakatDate: r[1] instanceof Date ? dayStr_(r[1]) : String(r[1] || ''),
+               net: Number(r[2]) || 0, nisab: Number(r[3]) || 0, standard: String(r[4] || ''), due: Number(r[5]) || 0, paid: Number(r[6]) || 0, by: String(r[7] || '') });
+  });
+  return out.reverse();   // newest first
+}
+
+/** Everything the app's Zakat calculator shows: the saved inputs, the funds' balances, the result and the saved yearly records. */
+function zakatGet_() {
+  const today = today_(), st = zakatRead_(), cfg = getConfig_(), targets = fundTargets_(today);
+  const funds = cfg.funds.map(function (f, i) { return { name: f.name, category: f.category, balance: targets[i] ? targets[i].balance : 0 }; });
+  const zf = zakatFundOf_(cfg, st.settings.zakatFund);
+  const paidFrom = st.settings.paidFrom || zakatAddDays_(today, -365);
+  const paidFromFund = zf ? zakatPaid_(zf, paidFrom) : 0;
+  return { ok: true, v: 1, today: today, settings: st.settings, items: st.items, funds: funds, zakatFund: zf ? zf.name : '', paidFrom: paidFrom, paidFromFund: paidFromFund,
+           result: zakatCalc_(st.settings, st.items, funds, paidFromFund), history: zakatHistory_(),
+           constants: { nisabSilverGrams: NISAB_SILVER_G, nisabGoldGrams: NISAB_GOLD_G, rate: 0.025 } };
+}
+
+/** Zakat paid out of a fund from a date (the app asks again when the date or the fund is changed before saving). */
+function zakatPaidFor_(p) {
+  const cfg = getConfig_(), zf = zakatFundOf_(cfg, p.fund);
+  const from = cleanDate_(p.from);
+  if (!from) return { ok: false, error: 'Invalid date' };
+  return { ok: true, fund: zf ? zf.name : '', from: from, paid: zf ? zakatPaid_(zf, from) : 0 };
+}
+
+function zakatSave_(p, auth) {
+  const s = p.settings || {}, list = Array.isArray(p.items) ? p.items : [], cfg = getConfig_();
+  if (list.length > ZAKAT_MAX_ITEMS) return { ok: false, error: 'Too many items' };
+  const standard = String(s.standard || 'silver').toLowerCase();
+  if (standard !== 'silver' && standard !== 'gold') return { ok: false, error: 'Invalid standard' };
+  const nums = {};
+  const bad = ['goldPrice', 'silverPrice', 'goldGrams', 'silverGrams', 'paidElsewhere'].some(function (k) { nums[k] = zakatParse_(s[k]); return isNaN(nums[k]); });
+  if (bad) return { ok: false, error: 'Invalid amount' };
+  const zakatDate = String(s.zakatDate || '').trim() ? cleanDate_(s.zakatDate) : '', paidFrom = String(s.paidFrom || '').trim() ? cleanDate_(s.paidFrom) : '';
+  if (zakatDate === null || paidFrom === null) return { ok: false, error: 'Invalid date' };
+  let zakatFund = '';
+  if (String(s.zakatFund || '').trim()) {
+    const f = zakatFundOf_(cfg, s.zakatFund);
+    if (!f || norm_(f.name) !== norm_(s.zakatFund)) return { ok: false, error: 'Fund not found' };
+    zakatFund = f.name;
+  }
+  const fundsOut = (Array.isArray(s.fundsOut) ? s.fundsOut : []).map(function (n) { const f = cfg.funds.filter(function (x) { return norm_(x.name) === norm_(n); })[0]; return f ? f.name : ''; }).filter(String);
+  const items = [];
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}, type = String(it.type) === 'debt' ? 'debt' : (String(it.type) === 'asset' ? 'asset' : '');
+    const description = String(it.description || '').trim().slice(0, 80), amount = zakatParse_(it.amount);
+    if (!type || !description) return { ok: false, error: 'Invalid item' };
+    if (isNaN(amount)) return { ok: false, error: 'Invalid amount' };
+    const group = type === 'debt' ? ZAKAT_DEBT_GROUP : (ZAKAT_ASSET_GROUPS.indexOf(String(it.group)) >= 0 ? String(it.group) : 'Other');
+    const id = /^[A-Za-z0-9-]{4,40}$/.test(String(it.id || '')) ? String(it.id) : Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    items.push({ id: id, type: type, group: group, description: description, amount: amount, note: String(it.note || '').trim().slice(0, 200) });
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureZakatSheet_();
+    sh.getRange(4, 2, 10, 1).setValues([[standard], [nums.goldPrice], [nums.silverPrice], [nums.goldGrams], [nums.silverGrams], [zakatDate], [paidFrom], [zakatFund], [nums.paidElsewhere], [fundsOut.join(', ')]]);
+    const rows = items.map(function (it) { return [it.id, it.type === 'debt' ? 'Debt' : 'Asset', it.group, it.description, it.amount, it.note, auth.person]; });
+    while (rows.length < ZAKAT_MAX_ITEMS) rows.push(['', '', '', '', '', '', '']);
+    sh.getRange(16, 1, ZAKAT_MAX_ITEMS, 7).setValues(rows);
+    audit_(auth.person, 'Zakat calculator saved', items.length + ' items, standard ' + standard);
+  } finally { lock.releaseLock(); }
+  return zakatGet_();
+}
+
+/** Keeps this year's calculation in the Zakat tab's records (a record for the same Zakat date is replaced). */
+function zakatSnapshot_(auth) {
+  const g = zakatGet_(), r = g.result;
+  if (r.status === 'need-price') return { ok: false, error: 'Enter the metal price first' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureZakatSheet_();
+    const rows = sh.getRange(16, 10, ZAKAT_MAX_HISTORY, 8).getValues().filter(function (x) { return x[0] || x[1] || x[5]; });
+    const row = [g.today, g.settings.zakatDate, r.net, r.nisab, r.standard, r.due, r.paid.total, auth.person];
+    const at = g.settings.zakatDate ? rows.findIndex(function (x) { return (x[1] instanceof Date ? dayStr_(x[1]) : String(x[1])) === g.settings.zakatDate; }) : -1;
+    if (at >= 0) rows[at] = row; else rows.push(row);
+    while (rows.length > ZAKAT_MAX_HISTORY) rows.shift();
+    while (rows.length < ZAKAT_MAX_HISTORY) rows.push(['', '', '', '', '', '', '', '']);
+    sh.getRange(16, 10, ZAKAT_MAX_HISTORY, 8).setValues(rows);
+    audit_(auth.person, 'Zakat record saved', 'Zakat date ' + (g.settings.zakatDate || 'none') + ', due ' + r.due);
+  } finally { lock.releaseLock(); }
+  return { ok: true, history: zakatHistory_() };
+}
+
+/**
+ * Sets the Zakat fund's target to what is still to be paid (Settings N and O), and makes the fund count its BALANCE (Q), so the fund's
+ * progress shows how much of the money still to be paid is already set aside. The reminders start again for the new target.
+ */
+function zakatApplyTarget_(p, auth) {
+  const cfg = getConfig_(), g = zakatGet_(), zf = zakatFundOf_(cfg, p.fund || g.zakatFund);
+  const date = cleanDate_(p.date);
+  if (!zf) return { ok: false, error: 'No Zakat fund' };
+  if (!date || date < today_()) return { ok: false, error: 'Invalid date' };
+  if (g.result.status === 'need-price') return { ok: false, error: 'Enter the metal price first' };
+  if (g.result.remaining <= 0) return { ok: false, error: 'Nothing is due' };
+  const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
+  st.getRange(zf.row, 14, 1, 3).setValues([[g.result.remaining, date, '']]);   // N: target, O: date, P: last reminder (cleared)
+  st.getRange(zf.row, 17).setValue('Balance');
+  audit_(auth.person, 'Zakat fund target set', zf.name + ': ' + g.result.remaining + ' by ' + date);
+  return { ok: true, fund: zf.name, target: g.result.remaining, date: date, basis: 'balance' };
+}
+
+// ======================================================================
+// Payment modes in groups
+// ======================================================================
+
+/**
+ * Puts the grouped payment modes (DEFAULT_PAYMENT_GROUPS) into Settings J (mode) and K (group), with the usage note on each mode.
+ * Nothing is lost: a mode that your entries or recurring rows already use but that is not in the new list is kept under the group
+ * "Older names", so old entries stay valid and can still be edited. Returns the counts.
+ */
+function loadPaymentGroups_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), st = ss.getSheetByName(SETTINGS);
+  const known = {};
+  DEFAULT_PAYMENT_GROUPS.forEach(function (r) { known[norm_(r[1])] = true; });
+  const older = [];
+  const add = function (v) {
+    const x = String(v || '').trim();
+    if (x && !known[norm_(x)] && !older.some(function (o) { return norm_(o) === norm_(x); })) older.push(x);
+  };
+  st.getRange('J2:J40').getValues().forEach(function (r) { add(r[0]); });
+  const ex = ss.getSheetByName(EXPENSES), rc = ss.getSheetByName(RECURRING);
+  if (ex && ex.getLastRow() > 1) ex.getRange(2, 6, ex.getLastRow() - 1, 1).getValues().forEach(function (r) { add(r[0]); });
+  if (rc && rc.getLastRow() > 1) rc.getRange(2, 4, rc.getLastRow() - 1, 1).getValues().forEach(function (r) { add(r[0]); });
+  const rows = DEFAULT_PAYMENT_GROUPS.map(function (r) { return [r[1], r[0]]; }).concat(older.map(function (x) { return [x, 'Older names']; })).slice(0, 39);
+  const notes = DEFAULT_PAYMENT_GROUPS.map(function (r) { return [r[2]]; }).concat(older.map(function () { return ['']; })).slice(0, 39);
+  const blank = [], blankNotes = [];
+  for (let i = 0; i < 39; i++) { blank.push(['', '']); blankNotes.push(['']); }
+  st.getRange('J1:K1').setValues([['Payment modes', 'Payment group']]).setFontWeight('bold');
+  st.getRange(2, 10, 39, 2).setValues(blank);
+  st.getRange(2, 10, 39, 1).setNotes(blankNotes);
+  st.getRange(2, 10, rows.length, 2).setValues(rows);
+  st.getRange(2, 10, rows.length, 1).setNotes(notes);
+  const groups = {};
+  rows.forEach(function (r) { groups[r[1]] = true; });
+  return { modes: DEFAULT_PAYMENT_GROUPS.length, groups: Object.keys(groups).length, older: older.length, olderNames: older };
+}
+
+/** Menu item: loads the grouped list after asking. */
+function loadPaymentGroups() {
+  const ui = SpreadsheetApp.getUi();
+  const ok = ui.alert('Load the grouped payment modes',
+    'This replaces the payment modes in Settings (columns J and K) with ' + DEFAULT_PAYMENT_GROUPS.length + ' modes in groups.\n\nModes that your entries or recurring rows already use, and that are not in the new list, are kept under the group "Older names", so nothing is lost.\n\nContinue?', ui.ButtonSet.YES_NO);
+  if (ok !== ui.Button.YES) return;
+  const r = loadPaymentGroups_();
+  ui.alert('Payment modes loaded', r.modes + ' modes in ' + (r.groups - (r.older ? 1 : 0)) + ' groups.' + (r.older ? '\n\n' + r.older + ' older name' + (r.older === 1 ? '' : 's') + ' kept under "Older names": ' + r.olderNames.join(', ') +
+    '.\n\nTo fold one of them into a new mode, use Expense Tracker > Merge an older payment mode.' : ''), ui.ButtonSet.OK);
+}
+
+/** Changes every entry and recurring row that uses payment mode `oldName` to `newName` (a mode in the list), and takes oldName out of the list. */
+function mergePaymentMode_(oldName, newName) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), st = ss.getSheetByName(SETTINGS), cfg = getConfig_();
+  const target = cfg.payments.find(function (x) { return norm_(x) === norm_(newName); });
+  const from = norm_(oldName);
+  if (!from) return { error: 'Type the older payment mode.' };
+  if (!target) return { error: 'The new payment mode is not in your list in Settings.' };
+  if (from === norm_(target)) return { error: 'Those are the same payment mode.' };
+  const swap = function (sheet, col) {
+    if (!sheet || sheet.getLastRow() < 2) return 0;
+    const rng = sheet.getRange(2, col, sheet.getLastRow() - 1, 1), vals = rng.getValues();
+    let n = 0;
+    vals.forEach(function (r) { if (norm_(r[0]) === from) { r[0] = target; n++; } });
+    if (n) rng.setValues(vals);
+    return n;
+  };
+  const ne = swap(ss.getSheetByName(EXPENSES), 6), nr = swap(ss.getSheetByName(RECURRING), 4);
+  // take the older name out of the list and close the gap
+  const rows = st.getRange('J2:K40').getValues();
+  let notes = [];
+  try { const n = st.getRange('J2:J40').getNotes(); if (Array.isArray(n)) notes = n; } catch (e) { /* no notes */ }
+  const keep = [], keepNotes = [];
+  rows.forEach(function (r, i) {
+    if (!String(r[0] || '').trim() || norm_(r[0]) === from) return;
+    keep.push([r[0], r[1]]); keepNotes.push([(notes[i] && notes[i][0]) || '']);
+  });
+  const removed = keep.length < rows.filter(function (r) { return String(r[0] || '').trim(); }).length;
+  while (keep.length < 39) { keep.push(['', '']); keepNotes.push(['']); }
+  st.getRange(2, 10, 39, 2).setValues(keep);
+  st.getRange(2, 10, 39, 1).setNotes(keepNotes);
+  return { expenses: ne, recurring: nr, removed: removed, into: target };
+}
+
+/** Menu item: asks which older payment mode to fold into which new one. */
+function mergePaymentMode() {
+  const ui = SpreadsheetApp.getUi();
+  const a = ui.prompt('Merge an older payment mode', 'Type the older payment mode you want to replace, exactly as it is written in Settings (for example Cash):', ui.ButtonSet.OK_CANCEL);
+  if (a.getSelectedButton() !== ui.Button.OK) return;
+  const b = ui.prompt('Merge an older payment mode', 'Replace "' + a.getResponseText().trim() + '" with which payment mode from your list? (for example Physical Cash (PKR))', ui.ButtonSet.OK_CANCEL);
+  if (b.getSelectedButton() !== ui.Button.OK) return;
+  const sure = ui.alert('Merge payment modes', 'Every entry and recurring row that says "' + a.getResponseText().trim() + '" will say "' + b.getResponseText().trim() + '" instead, and "' + a.getResponseText().trim() + '" is taken out of the list. This cannot be undone (a backup is a good idea first: Expense Tracker > Back up now).\n\nContinue?', ui.ButtonSet.YES_NO);
+  if (sure !== ui.Button.YES) return;
+  const r = mergePaymentMode_(a.getResponseText(), b.getResponseText());
+  ui.alert(r.error ? 'Nothing was changed' : 'Merged', r.error || r.expenses + ' entries and ' + r.recurring + ' recurring rows now use "' + r.into + '".', ui.ButtonSet.OK);
+}
+
+// ======================================================================
 // Backup and health check
 // ======================================================================
 
@@ -1432,6 +1787,22 @@ function healthCheck_() {
 // Settings and small helpers
 // ======================================================================
 
+/** The payment modes in Settings J (mode) and K (group), as groups in the order they first appear. A mode with no group goes under "Other". */
+function readPaymentGroups_(st) {
+  const rows = st.getRange('J2:K40').getValues();
+  let notes = [];
+  try { const n = st.getRange('J2:J40').getNotes(); if (Array.isArray(n)) notes = n; } catch (e) { /* no notes */ }
+  const groups = [], at = {};
+  rows.forEach(function (r, i) {
+    const name = String(r[0] || '').trim();
+    if (!name) return;
+    const g = String(r[1] || '').trim() || 'Other';
+    if (!(g in at)) { at[g] = groups.length; groups.push({ group: g, modes: [] }); }
+    groups[at[g]].modes.push({ name: name, note: String((notes[i] && notes[i][0]) || '') });
+  });
+  return groups;
+}
+
 function getConfig_() {
   const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
   const catRows = st.getRange('D2:G40').getValues().filter(function (r) { return String(r[0]).trim(); });
@@ -1440,6 +1811,7 @@ function getConfig_() {
     const t = KAKEIBO_TYPES.find(function (x) { return x.toLowerCase() === String(r[1]).trim().toLowerCase(); });
     types[String(r[0])] = t || 'Extra';
   });
+  const groupedPayments = readPaymentGroups_(st);
   return {
     currency: String(st.getRange('B3').getValue() || ''),
     warnAt: (function (v) { return v >= 50 && v <= 99 ? Math.round(v) : 80; })(Number(st.getRange('B4').getValue())),
@@ -1448,7 +1820,8 @@ function getConfig_() {
     limits: (function () { const o = {}; catRows.forEach(function (r) { if (Number(r[3]) > 0) o[String(r[0])] = Number(r[3]); }); return o; })(),
     types: types,
     fixed: catRows.filter(function (r) { return String(r[2]).trim().toLowerCase() === 'yes'; }).map(function (r) { return String(r[0]); }),
-    payments: st.getRange('J2:J40').getValues().flat().filter(String),
+    payments: groupedPayments.flatMap(function (g) { return g.modes.map(function (m) { return m.name; }); }),   // names, in group order
+    paymentGroups: groupedPayments,                                                                              // [{ group, modes: [{ name, note }] }]
     people: st.getRange('H2:I20').getValues()
       .filter(function (r) { return String(r[0]).trim(); })
       .map(function (r) { return { name: String(r[0]).trim(), email: String(r[1] || '').trim() }; }),
@@ -1646,13 +2019,14 @@ function buildDashboard() {
   sh.getRange(11, 7, ppl.length, 2).setFormulas(ppl);
   sh.getRange('H11:H18').setNumberFormat(money);
 
-  // By payment mode (rows 21-28)
-  sh.getRange('G20:H20').setValues([['Payment mode', 'Spent']]);
+  // By payment group (rows 21-28): the first seven groups in Settings K, then "Other" for everything else
+  sh.getRange('G20:H20').setValues([['Payment group', 'Spent']]);
   const pay = [];
-  for (let r = 21; r <= 28; r++) {
-    pay.push(['=IF(Settings!J' + (r - 19) + '="","",Settings!J' + (r - 19) + ')',
-              '=IF(G' + r + '="","",SUMIFS(' + A + ',' + PM + ',G' + r + ',' + inMonth + '))']);
+  for (let r = 21; r <= 27; r++) {
+    pay.push(['=IFERROR(INDEX(UNIQUE(FILTER(Settings!$K$2:$K$40,Settings!$K$2:$K$40<>"")),' + (r - 20) + '),"")',
+              '=IF(G' + r + '="","",SUMPRODUCT((Settings!$K$2:$K$40=G' + r + ')*(Settings!$J$2:$J$40<>"")*SUMIFS(' + A + ',' + PM + ',Settings!$J$2:$J$40,' + inMonth + ')))']);
   }
+  pay.push(['Other (no group)', '=SUMIFS(' + A + ',' + inMonth + ')-SUM(H21:H27)']);
   sh.getRange(21, 7, pay.length, 2).setFormulas(pay);
   sh.getRange('H21:H28').setNumberFormat(money);
 
@@ -1753,5 +2127,5 @@ function buildDashboard() {
   mk(Charts.ChartType.COLUMN, 'A42:C47', 'Weekly spending vs allowance', 18, 13, 'bottom');
   mk(Charts.ChartType.COLUMN, 'J10:K41', 'Daily spending', 18, 20);
   mk(Charts.ChartType.COLUMN, 'G10:H18', 'Spending by person', 34, 13);
-  mk(Charts.ChartType.COLUMN, 'G20:H28', 'Spending by payment mode', 34, 20);
+  mk(Charts.ChartType.COLUMN, 'G20:H28', 'Spending by payment group', 34, 20);
 }

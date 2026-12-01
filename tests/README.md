@@ -22,9 +22,11 @@ You should see one line for each suite and a total. Any failure is printed in fu
 |---|---|
 | `test_statement.js` | The fund statement: deposits (monthly collection and the Deposit button) kept apart from spending, entries from before the ledger, the Funds tab formulas |
 | `test_targets.js` | What a fund's target counts (Settings column Q): paying out must not lower a Collected fund's progress but does lower a Balance fund's; the reminder emails and the Dashboard formula follow the same rule |
+| `test_payments.js` | Payment modes in groups: reading the groups and notes, loading the grouped list without losing older names, merging an older mode, the year report by group, the Dashboard's group table |
 | `test_rep.js` | The funds overview, the year report and the monthly scorecard, checked against figures worked out separately from the same data |
 | `test_health.js` | The version in the ping, the health check, the weekly backup (including keeping the newest 8 and a failing backup), the scheduled jobs and the menu |
 | `test_dep.js` | The app: Deposit to this fund, the Funds tab and overview, the Reports tab and year report, offline use and Urdu |
+| `test_payments_app.js` | The grouped payment mode box and its usage note, remembering the last mode, editing an entry whose mode is no longer listed, an older script with a plain list, the year report by group |
 | `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
 | `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
 
