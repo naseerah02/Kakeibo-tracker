@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.10', MIN_SCRIPT = '2.10';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.11', MIN_SCRIPT = '2.11';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -267,14 +267,33 @@
     for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === value) return;
     var o = document.createElement('option'); o.value = value; o.textContent = labelOf ? labelOf(value) : value; sel.appendChild(o);
   }
+  // The payment mode box shows the modes in groups (Settings column K), with what each is used for under the box.
+  var payNotes = {};
+  function fillPayment() {
+    var sel = $('payment'), keep = sel.value, groups = cfg.paymentGroups;
+    payNotes = {};
+    if (!groups || !groups.length) { fill(sel, cfg.payments); showPayNote(); return; }   // an older script sends only the list of names
+    sel.innerHTML = groups.map(function (g) {
+      return '<optgroup label="' + esc(g.group) + '">' + g.modes.map(function (m) {
+        payNotes[m.name] = m.note || '';
+        return '<option value="' + esc(m.name) + '">' + esc(m.name) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    if (keep && cfg.payments.indexOf(keep) >= 0) sel.value = keep;
+    showPayNote();
+  }
+  function showPayNote() {
+    var n = payNotes[$('payment').value] || '';
+    $('payNote').textContent = n; $('payNote').hidden = !n;
+  }
   function syncType() { if (cfg && cfg.types) $('type').value = cfg.types[$('category').value] || 'Extra'; renderPreview(); }
   function buildForm() {
     if (!cfg) return;
     $('cur').textContent = cur(); $('curTag').textContent = cur();
-    fill($('category'), cfg.categories); fill($('type'), cfg.kakeiboTypes, typeLabel); fill($('payment'), cfg.payments);
+    fill($('category'), cfg.categories); fill($('type'), cfg.kakeiboTypes, typeLabel); fillPayment();
     if (!formReady) {   // first time only: start from the last category and payment mode you used
       if (prefs.category && cfg.categories.indexOf(prefs.category) >= 0) $('category').value = prefs.category;
-      if (prefs.payment && cfg.payments.indexOf(prefs.payment) >= 0) $('payment').value = prefs.payment;
+      if (prefs.payment && cfg.payments.indexOf(prefs.payment) >= 0) { $('payment').value = prefs.payment; showPayNote(); }
       formReady = true;
     }
     syncType();
@@ -343,7 +362,7 @@
     if (cfg.categories.indexOf(f.category) >= 0) $('category').value = f.category;
     if (depositMode && $('category').value !== depositMode.category) { depositMode = null; renderEdit(); }
     syncType();
-    if (cfg.payments.indexOf(f.payment) >= 0) $('payment').value = f.payment;
+    if (cfg.payments.indexOf(f.payment) >= 0) { $('payment').value = f.payment; showPayNote(); }
     $('remarks').value = f.remarks || '';
     $('amount').value = f.amount ? String(f.amount) : '';
     setNow(); $('amount').focus();
@@ -594,7 +613,7 @@
     if (!item) return;
     editing = { src: src, id: id };
     ensureOption($('category'), item.category); ensureOption($('payment'), item.payment); ensureOption($('type'), item.type, typeLabel);
-    $('amount').value = item.amount; $('category').value = item.category; $('payment').value = item.payment;
+    $('amount').value = item.amount; $('category').value = item.category; $('payment').value = item.payment; showPayNote();
     $('type').value = item.type || (cfg.types && cfg.types[item.category]) || 'Extra';
     $('date').value = item.date; $('time').value = item.time; $('remarks').value = item.remarks || '';
     switchTab('add'); renderEdit(); say('', '');
@@ -887,6 +906,7 @@
     var cats = (d.categories || []).slice(0, 8);
     if (cats.length) h += '<h3 class="sec">' + esc(t('yr.cats')) + '</h3>' + cats.map(function (c) { return barRow(c.category, fmt(c.amount) + ' (' + c.pct + '%)', c.amount / cats[0].amount * 100); }).join('');
     if ((d.people || []).length > 1) h += '<h3 class="sec">' + esc(t('yr.people')) + '</h3>' + rankBars(d.people, 'person');
+    if ((d.payGroups || []).length > 1) h += '<h3 class="sec">' + esc(t('yr.paygroup')) + '</h3>' + rankBars(d.payGroups, 'group');
     if ((d.payments || []).length > 1) h += '<h3 class="sec">' + esc(t('yr.pay')) + '</h3>' + rankBars(d.payments, 'mode');
     if ((d.funds || []).length) {
       h += '<h3 class="sec">' + esc(t('yr.funds')) + '</h3>' + d.funds.map(function (f) {
@@ -1162,6 +1182,7 @@
     try { await navigator.clipboard.writeText(text); $('diagText').hidden = true; $('diagMsg').textContent = t('diag.copied'); }
     catch (e) { $('diagText').value = text; $('diagText').hidden = false; $('diagText').select(); $('diagMsg').textContent = t('diag.copyfail'); }
   });
+  $('payment').addEventListener('change', showPayNote);
   $('langBtn').addEventListener('click', async function () { lang = lang === 'ur' ? 'en' : 'ur'; await Core.kvSet('lang', lang); applyLang(); });
   $('bioToggle').addEventListener('click', function () { if (bioRec) disableBio(); else enableBio(); });
   $('bioBtn').addEventListener('click', bioUnlock);

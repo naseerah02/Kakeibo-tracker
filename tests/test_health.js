@@ -51,10 +51,10 @@ const live=()=>drive.files.filter(f=>!f.trashed);
 
 // ---- the ping and the health check
 const ping=JSON.parse(doGet().getContent());
-ok(ping.ok===true&&ping.version==='2.10'&&Object.keys(ping).sort().join()==='message,ok,version','the ping says the script is running and its version, and nothing private ('+Object.keys(ping)+')');
+ok(ping.ok===true&&ping.version==='2.11'&&Object.keys(ping).sort().join()==='message,ok,version','the ping says the script is running and its version, and nothing private ('+Object.keys(ping)+')');
 ok(post({action:'health'}).error==='Not authorised','the health check needs a signed-in phone');
 let h=post({action:'health',token:TOKEN});
-ok(h.ok&&h.version==='2.10'&&h.tz==='UTC'&&h.expenseRows===3&&h.emailQuota===87&&h.lastBackup===null&&h.missingTabs.length===0,'health: version, time zone, 3 expense rows, email quota, no backup yet, no missing tab');
+ok(h.ok&&h.version==='2.11'&&h.tz==='UTC'&&h.expenseRows===3&&h.emailQuota===87&&h.lastBackup===null&&h.missingTabs.length===0,'health: version, time zone, 3 expense rows, email quota, no backup yet, no missing tab');
 ok(Object.values(h.triggers).every(v=>v===false)&&Object.keys(h.triggers).join()==='runRecurring,checkFundReminders,sendWeeklySummary,sendMonthlySummary,runBackup','before installing, none of the five scheduled jobs exist');
 delete sheets.Dashboard; ok(post({action:'health',token:TOKEN}).missingTabs.join()==='Dashboard','a missing tab is named'); sheets.Dashboard=sheet([[]]);
 
