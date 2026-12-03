@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.12)
+# Kakeibo Family Expense Tracker (Android, v2.13)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -56,7 +56,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Connection check** | A **Check connection** link on every screen tests each step between the phone and your script, says exactly what to fix, and makes a report you can paste into a message. |
 | **Payment mode groups** | Payment modes sit in groups (Cash & Over-the-Counter, Cards, Bank Transfers & Rails, Mobile Wallets & EMIs, Billing & E-Commerce, International & Remittances). The app's box shows the groups, with what each mode is used for under it. The sheet, the Dashboard and the year report use the groups too. |
 | **Zakat calculator** | In the Funds tab: works out Zakat from your gold, silver, cash, business, investments, debts and chosen funds against the nisab, takes off what you have already paid, keeps a record each year, and can set the Zakat fund's target to what is still to pay. A calculator, not a fatwa. |
-| **Automated tests** | A `tests` folder with 419 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 439 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -168,7 +168,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.12"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.13"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -309,6 +309,14 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy). No `setup()` is needed: the `Zakat` tab is made the first time the calculator is used.
 2. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
 3. Open the app online and tap **Check connection**: the script version should show 2.12. In the Funds tab, choose **Zakat calculator**.
+
+### From version 2.12 to 2.13
+
+1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy).
+2. **Reload the sheet**, then run **Expense Tracker > Rebuild dashboard**. This is needed: the Dashboard is built from formulas stored in the sheet, so the fix for the `#ERROR!` label and the new note do not appear until you rebuild it.
+3. Run **Expense Tracker > Fix older payment names** (after a backup) if the Dashboard's payment table shows zeros.
+4. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
+5. Open the app online and tap **Check connection**: the script version should show 2.13.
 
 ---
 
@@ -834,7 +842,7 @@ Each mode has a short note about what it is used for (for example that IBFT is 1
 **Where you see the groups**
 
 - **In the app:** the payment mode box is split under the group headings. When you choose a mode, its note appears under the box. If the script is older and sends only a plain list, the box is an ordinary list and everything still works.
-- **In the Dashboard:** the payment table is now **by group**: the first seven groups in `Settings` column K, then **Other (no group)** for anything else, with a chart.
+- **In the Dashboard:** the payment table is now **by group**: the first seven groups in `Settings` column K, then a last row, **Other (no group, or not in the list)**, for everything those rows did not pick up, with a chart. If that row is not zero, a red note under the table names the payment modes in that month's entries that are not in your list, and says which menu item fixes it.
 - **In the year report:** **By payment group** (each group's total) comes before **By payment mode**.
 
 **Changing the list.** Edit `Settings` columns J and K: add a mode, rename one, or move it to another group by changing its group name. Groups appear in the order they first appear in the list, so keep the modes of a group together. A mode with an empty group goes under **Other**. A mode must be in the list to be offered in the app, and a payment mode that is not in the list is saved as `Other`.
@@ -846,6 +854,19 @@ New sheets start with the grouped list. If your sheet already has its own list, 
 1. In the sheet use **Expense Tracker > Load the grouped payment modes** and answer **Yes**.
 2. The 18 modes and their groups replace the list in `Settings`. **Nothing is lost:** any payment mode that your entries, your recurring rows or your old list still use, and that is not in the new list, is kept under a group called **Older names** (for example `Cash` or `Bank Transfer`). Old entries stay valid and can still be edited. The message tells you which names were kept.
 3. Your entries are never changed by this step.
+
+### Fixing older names in one step
+
+Entries made before the grouped list used plain names such as `Cash`, `Easypaisa` or `Bank Transfer`. If those names are not in your list, the reports cannot put them in a group: the Dashboard shows 0 for the groups and everything lands in the last row. To fix them all at once:
+
+1. Make a backup first: **Expense Tracker > Back up now**.
+2. Use **Expense Tracker > Fix older payment names**. It lists every older name your entries and recurring rows still use, and the mode in your list it most likely means, for example `Cash` becomes `Physical Cash (PKR)` (4 entries), `Easypaisa` and `JazzCash` become `Telecom Wallets`, `Bank Transfer` becomes `IBFT`. It also lists the names it could not match, and leaves those alone.
+3. Read the list and answer **Yes** to change them. This cannot be undone.
+4. Rebuild the Dashboard (**Expense Tracker > Rebuild dashboard**) or change its month, so it shows the new totals.
+
+Its guesses are only used when the mode is in your list, and a guess is a guess: `Bank Transfer` could be IBFT, Raast or RTGS. If you disagree, answer **No** and use **Merge an older payment mode** instead, which does one name at a time and lets you choose the mode.
+
+The [Check connection](#check-connection) screen also warns when entries use a payment mode that is not in your list, naming up to five.
 
 ### Folding an older name into a new mode
 
@@ -875,6 +896,7 @@ If something does not work, tap **Check connection** at the bottom of any screen
 | **Backup** | When the last backup ran, and whether it worked. |
 | **Email** | How many emails the script can still send today (Google allows about 100 a day). |
 | **Sheet tabs** | That every tab is in the sheet. |
+| **Payment modes** | That every payment mode used in your entries is in your list. If not, it counts the entries and names up to five modes, and says to use **Fix older payment names**. |
 | **Waiting entries** | How many entries are waiting to sync, and how many were refused. |
 
 A tick means fine, **!** means look at it, a cross means a problem, and a dash means skipped because an earlier step failed. Start with the first cross.
@@ -931,7 +953,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v16` becomes `v17`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v17` becomes `v18`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -990,7 +1012,9 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | The payment mode box has no groups | Either the script has not been updated (deploy a **New version**; **Check connection** shows the script version) or the group column is empty. Use **Expense Tracker > Load the grouped payment modes**, or fill `Settings` column K. |
 | My old payment mode is under "Older names" | That is where modes that entries still use are kept when the grouped list is loaded. Use **Merge an older payment mode** to fold it into a new mode, or leave it. |
 | A payment shows as `Other` | The mode you chose is not in `Settings` column J, so it was saved as `Other`. Add it to the list. |
-| The Dashboard's payment table shows "Other (no group)" | A mode has no group in column K, or there are more than seven groups. Give every mode a group, or keep to seven groups. |
+| The Dashboard's payment table shows 0 for the groups and everything in the last row | The entries in that month use payment names that are **not in your list** (for example `Cash` from before the grouped list). A red note under the table names them. Use **Expense Tracker > Fix older payment names**, then change the Dashboard month or rebuild it. See [Payment mode groups](#payment-mode-groups). |
+| The Dashboard's last payment row shows `#ERROR!` instead of its label | That was a fault in version 2.12. Update to 2.13, then run **Expense Tracker > Rebuild dashboard**: the Dashboard is made of formulas stored in the sheet, so it does not change until you rebuild it. |
+| A group in the Dashboard's payment table is missing | The table shows the first seven groups in `Settings` column K. Give every mode a group, or keep to seven groups. |
 | The Zakat calculator asks for a price | The nisab needs the price per gram of the metal for the standard you chose. Enter it, or switch the standard. |
 | My result differs from another calculator or my scholar | The usual reasons are the nisab standard (silver or gold), what is counted (jewellery, shares, the Zakat fund, money owed to you) and which debts are taken off. Each of these is a figure or a choice you make here. |
 | Saving the calculator says "Connect to the internet" | Saving writes to the sheet, so it needs a connection. Your figures stay on screen until you save. |
@@ -1015,7 +1039,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Platform | Android with Chrome. iPhone is not supported by this version. |
 | Dashboard category rows | 20 |
 | People on the dashboard | 8 (sign-in works for up to 19 names) |
-| Payment modes | 39 (`Settings` rows 2 to 40), in any number of groups. The Dashboard table shows the first 7 groups and adds everything else under "Other (no group)" |
+| Payment modes | 39 (`Settings` rows 2 to 40), in any number of groups. The Dashboard table shows the first 7 groups and puts everything else in its last row, "Other (no group, or not in the list)" |
 | Funds | 8 (Zakat and Qurbani to start with) |
 | Plan months | 36 rows; the `Funds` ledger covers 36 months from the first Plan month |
 | History | Your latest 40 entries that have an ID |
@@ -1042,7 +1066,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.12"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.13"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1053,7 +1077,7 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 | `recent` | yes | none | `{"ok":true,"entries":[...]}` (own entries) |
 | `update` | yes | `id` plus the `save` fields | `{"ok":true,"budget":{...}}` |
 | `delete` | yes | `id` | `{"ok":true,"budget":{...}}` |
-| `health` | yes | none | `{"ok":true,"version":...,"tz":...,"triggers":{runRecurring, checkFundReminders, sendWeeklySummary, sendMonthlySummary, runBackup: true/false},"emailQuota":n,"lastBackup":{at, ok, name or error}|null,"missingTabs":[...],"expenseRows":n}`: used by the Check connection screen. Nothing personal in it |
+| `health` | yes | none | `{"ok":true,"version":...,"tz":...,"triggers":{runRecurring, checkFundReminders, sendWeeklySummary, sendMonthlySummary, runBackup: true/false},"emailQuota":n,"lastBackup":{at, ok, name or error}|null,"missingTabs":[...],"expenseRows":n,"payments":{"entriesNotInList":n,"modes":[...]}}`: used by the Check connection screen. Nothing personal in it |
 | `funds_overview` | yes | none | `{"ok":true,"funds":[...],"totals":{...}}`: for every fund its balance, collected and spent to date, this month's collection and spending, and its target status. `totals` has the combined balance, targets, amount still to reach and the number behind |
 | `fund_statement` | yes | `fund` (the fund's name) | `{"ok":true,"v":2,"fund":{...},"months":[...],"deposits":[...],"dispersals":[...],...}`. `fund` has the opening balance, `collectedToDate`, `spentToDate`, balance and the target details. `months` lists the ledger months up to today (collected, spent, deposits, balance). `deposits` are entries whose Device Name is `Recurring`; `dispersals` are all others in the fund's category. Each list holds up to 100 entries from any person, newest first, with a `counted` flag, plus `depositCount`, `depositTotal`, `dispersalCount`, `dispersalTotal` and `earlierCount` |
 | `zakat_get` | yes | none | The calculator's saved figures and items, the funds' balances, the result, Zakat paid from the Zakat fund and the saved records |
@@ -1095,6 +1119,7 @@ After installing, check each of these once:
 - [ ] Budget warnings: with the week close to its allowance the banner turns amber, and a large amount shows an amber or red line under the amount field
 - [ ] The Reports tab shows figures, the Kakeibo split and charts, and still shows a month you opened before when you go offline
 - [ ] Reports > **This year**: the scorecard has a row for each month so far and the totals match the Dashboard for those months (type each month's 1st into `Dashboard!B3` to compare)
+- [ ] Rebuild the Dashboard and look at the payment group table: the last row's label reads "Other (no group, or not in the list)" (no `#ERROR!`), and for a month with entries the group rows add up with it to the month's spending
 - [ ] The Funds tab opens on **All funds**, shows every fund with its balance and progress, and tapping a card opens that fund's statement
 - [ ] Touch and hold the app icon: the Pay Zakat shortcut opens the form with the Zakat category chosen
 - [ ] Set a limit on Food & Dining in `Settings` column G. Typing an amount over it in that category shows a red line under the amount, and a note appears on the Add tab once the limit is nearly used
@@ -1116,7 +1141,7 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **419 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **439 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).

@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.12';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.13';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -281,6 +281,7 @@ function onOpen() {
     .addItem('Send a test email', 'sendTestEmail')
     .addSeparator()
     .addItem('Load the grouped payment modes', 'loadPaymentGroups')
+    .addItem('Fix older payment names', 'fixOlderPaymentNames')
     .addItem('Merge an older payment mode', 'mergePaymentMode')
     .addSeparator()
     .addItem('Back up now', 'backupNow')
@@ -1705,6 +1706,78 @@ function mergePaymentMode() {
 }
 
 // ======================================================================
+// Older payment names
+// ======================================================================
+
+// Older, plain names and the mode in the grouped list that they most likely mean. Only used when that mode is in the user's list.
+const PAYMENT_ALIASES = {
+  'cash': 'Physical Cash (PKR)', 'cash in hand': 'Physical Cash (PKR)', 'physical cash': 'Physical Cash (PKR)', 'cod': 'Cash on Delivery (COD)', 'cash on delivery': 'Cash on Delivery (COD)',
+  'debit card': 'Debit Cards', 'debit': 'Debit Cards', 'atm card': 'Debit Cards', 'credit card': 'Credit Cards', 'credit': 'Credit Cards',
+  'bank transfer': 'IBFT', 'online transfer': 'IBFT', 'ibft': 'IBFT', 'raast': 'Raast (P2P & P2M)', 'rtgs': 'RTGS (PRISM)',
+  'cheque': 'Cheques & Pay Orders', 'check': 'Cheques & Pay Orders', 'pay order': 'Cheques & Pay Orders',
+  'easypaisa': 'Telecom Wallets', 'easy paisa': 'Telecom Wallets', 'jazzcash': 'Telecom Wallets', 'jazz cash': 'Telecom Wallets', 'upaisa': 'Telecom Wallets', 'zindigi': 'Telecom Wallets',
+  'nayapay': 'Electronic Money Institutions (EMIs)', 'sadapay': 'Electronic Money Institutions (EMIs)',
+  'google pay': 'Tap-to-Pay / X-Pay', 'apple pay': 'Tap-to-Pay / X-Pay', 'tap to pay': 'Tap-to-Pay / X-Pay',
+  '1bill': '1Bill / Kuickpay', 'kuickpay': '1Bill / Kuickpay', 'payfast': 'Payment Gateways', 'safepay': 'Payment Gateways', 'bnpl': 'Buy Now, Pay Later (BNPL)',
+  'wire transfer': 'Cross-Border Transfers', 'western union': 'Cross-Border Transfers', 'moneygram': 'Cross-Border Transfers', 'payoneer': 'Freelancer / Export Gateways'
+};
+
+/** Payment modes used by entries or recurring rows that are not in the list in Settings (so the reports cannot group them). */
+function unlistedPayments_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), listed = {};
+  getConfig_().payments.forEach(function (n) { listed[norm_(n)] = true; });
+  const found = {};
+  const scan = function (sheet, col, key) {
+    if (!sheet || sheet.getLastRow() < 2) return;
+    sheet.getRange(2, col, sheet.getLastRow() - 1, 1).getValues().forEach(function (r) {
+      const v = String(r[0] || '').trim(), k = norm_(v);
+      if (!v || listed[k]) return;
+      if (!found[k]) found[k] = { name: v, entries: 0, recurring: 0 };
+      found[k][key]++;
+    });
+  };
+  scan(ss.getSheetByName(EXPENSES), 6, 'entries');
+  scan(ss.getSheetByName(RECURRING), 4, 'recurring');
+  return Object.keys(found).map(function (k) { return found[k]; }).sort(function (a, b) { return b.entries - a.entries || b.recurring - a.recurring; });
+}
+
+/**
+ * Finds the older payment names that your entries still use and that are not in your list, and the mode in your list each most likely
+ * means (PAYMENT_ALIASES). With apply = true the entries and recurring rows are changed. Names it cannot match are left as they are.
+ */
+function olderPaymentFixes_(apply) {
+  const listed = {};
+  getConfig_().payments.forEach(function (n) { listed[norm_(n)] = n; });
+  const fixes = [], left = [];
+  unlistedPayments_().forEach(function (u) {
+    const to = PAYMENT_ALIASES[norm_(u.name)];
+    if (to && listed[norm_(to)]) fixes.push({ from: u.name, to: listed[norm_(to)], entries: u.entries, recurring: u.recurring });
+    else left.push(u);
+  });
+  if (apply) fixes.forEach(function (f) { mergePaymentMode_(f.from, f.to); });
+  return { fixes: fixes, left: left };
+}
+
+/** Menu item: shows what would change, asks, then changes the older names. */
+function fixOlderPaymentNames() {
+  const ui = SpreadsheetApp.getUi(), p = olderPaymentFixes_(false);
+  const count = function (x) { return x.entries + ' entr' + (x.entries === 1 ? 'y' : 'ies') + (x.recurring ? ', ' + x.recurring + ' recurring' : ''); };
+  const left = p.left.map(function (x) { return '• "' + x.name + '" (' + count(x) + ')'; }).join('\n');
+  if (!p.fixes.length && !p.left.length) { ui.alert('Payment names', 'Every payment mode used in your entries is in your list. There is nothing to fix.', ui.ButtonSet.OK); return; }
+  if (!p.fixes.length) {
+    ui.alert('Payment names', 'These payment names are not in your list, and I could not tell which mode they mean:\n\n' + left + '\n\nAdd them to the list in Settings (columns J and K), or use Expense Tracker > Merge an older payment mode.', ui.ButtonSet.OK);
+    return;
+  }
+  const lines = p.fixes.map(function (f) { return '• "' + f.from + '" becomes "' + f.to + '" (' + count(f) + ')'; }).join('\n');
+  const ok = ui.alert('Fix older payment names', 'These older names will be changed to the matching mode in your list:\n\n' + lines +
+    (left ? '\n\nLeft as they are (add them to your list, or use "Merge an older payment mode"):\n' + left : '') +
+    '\n\nThis cannot be undone. A backup is a good idea first (Expense Tracker > Back up now).\n\nContinue?', ui.ButtonSet.YES_NO);
+  if (ok !== ui.Button.YES) return;
+  const r = olderPaymentFixes_(true);
+  ui.alert('Payment names fixed', r.fixes.length + ' older name' + (r.fixes.length === 1 ? '' : 's') + ' changed. Rebuild the Dashboard (Expense Tracker > Rebuild dashboard) or change its month to see the new totals.', ui.ButtonSet.OK);
+}
+
+// ======================================================================
 // Backup and health check
 // ======================================================================
 
@@ -1768,6 +1841,14 @@ function openBackupFolder() {
   catch (e) { ui.alert('Backup folder', 'Could not open it: ' + e.message, ui.ButtonSet.OK); }
 }
 
+/** How many entries use a payment mode that is not in the list, and which (at most five names). */
+function paymentsHealth_() {
+  try {
+    const u = unlistedPayments_();
+    return { entriesNotInList: u.reduce(function (n, x) { return n + x.entries; }, 0), modes: u.slice(0, 5).map(function (x) { return x.name; }) };
+  } catch (e) { return { entriesNotInList: 0, modes: [] }; }
+}
+
 /** For the app's connection check: is everything set up and working? Nothing private in it. */
 function healthCheck_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1780,7 +1861,7 @@ function healthCheck_() {
   const missing = [EXPENSES, SETTINGS, PLAN, FUNDS, RECURRING, REFLECTIONS, DEVICES, AUDIT, DASHBOARD].filter(function (n) { return !ss.getSheetByName(n); });
   const ex = ss.getSheetByName(EXPENSES);
   return { ok: true, version: VERSION, now: new Date().toISOString(), tz: ss.getSpreadsheetTimeZone(), triggers: triggers, emailQuota: quota,
-           lastBackup: last, missingTabs: missing, expenseRows: ex ? Math.max(0, ex.getLastRow() - 1) : 0 };
+           lastBackup: last, missingTabs: missing, expenseRows: ex ? Math.max(0, ex.getLastRow() - 1) : 0, payments: paymentsHealth_() };
 }
 
 // ======================================================================
@@ -2026,9 +2107,15 @@ function buildDashboard() {
     pay.push(['=IFERROR(INDEX(UNIQUE(FILTER(Settings!$K$2:$K$40,Settings!$K$2:$K$40<>"")),' + (r - 20) + '),"")',
               '=IF(G' + r + '="","",SUMPRODUCT((Settings!$K$2:$K$40=G' + r + ')*(Settings!$J$2:$J$40<>"")*SUMIFS(' + A + ',' + PM + ',Settings!$J$2:$J$40,' + inMonth + ')))']);
   }
-  pay.push(['Other (no group)', '=SUMIFS(' + A + ',' + inMonth + ')-SUM(H21:H27)']);
   sh.getRange(21, 7, pay.length, 2).setFormulas(pay);
+  // The last row is everything the seven group rows did not pick up: modes with no group, and modes that are not in the list at all.
+  // (A text label is written with setValue: setFormulas would try to read it as a formula and show #ERROR!.)
+  sh.getRange('G28').setValue('Other (no group, or not in the list)');
+  sh.getRange('H28').setFormula('=SUMIFS(' + A + ',' + inMonth + ')-SUM(H21:H27)');
   sh.getRange('H21:H28').setNumberFormat(money);
+  const unlisted = 'IFERROR(TEXTJOIN(", ",TRUE,UNIQUE(FILTER(' + PM + ',(' + T + '>=$B$3)*(' + T + '<EDATE($B$3,1))*(' + K + '<>"Savings")*(' + PM + '<>"")*ISNA(MATCH(' + PM + ',Settings!$J$2:$J$40,0))))),"")';
+  sh.getRange('G29').setFormula('=IF(OR(ROUND(H28,0)=0,' + unlisted + '=""),"","Not in your payment list: "&' + unlisted + '&". Use Expense Tracker > Fix older payment names.")');
+  sh.getRange('G29:H30').merge().setWrap(true).setVerticalAlignment('top').setFontColor('#b91c1c').setFontSize(9);
 
   // Daily trend (rows 11-41)
   sh.getRange('J10:K10').setValues([['Day', 'Spent']]);
