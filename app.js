@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.12', MIN_SCRIPT = '2.12';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.13', MIN_SCRIPT = '2.13';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -1110,6 +1110,8 @@
       if (typeof h.emailQuota === 'number') add(h.emailQuota < 10 ? 'warn' : 'ok', t('diag.mail.t'), t(h.emailQuota < 10 ? 'diag.mail.low' : 'diag.mail.ok', { n: h.emailQuota }));
       if (h.missingTabs && h.missingTabs.length) add('bad', t('diag.tabs.t'), t('diag.tabs.bad', { list: h.missingTabs.join(', ') }));
       else add('ok', t('diag.tabs.t'), t('diag.tabs.ok'));
+      if (h.payments && h.payments.entriesNotInList > 0) add('warn', t('diag.pay.t'), t('diag.pay.bad', { n: h.payments.entriesNotInList, list: (h.payments.modes || []).join(', ') }));
+      else if (h.payments) add('ok', t('diag.pay.t'), t('diag.pay.ok'));   // an older script sends no count: no line
     }
     var q = [];
     try { q = await Core.qAll(); } catch (e) { q = []; }
