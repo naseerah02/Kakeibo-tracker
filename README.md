@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.11)
+# Kakeibo Family Expense Tracker (Android, v2.12)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -26,15 +26,17 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 13. [Reflection and the summary emails](#reflection-and-the-summary-emails)
 14. [Urdu language](#urdu-language)
 15. [Backups](#backups)
-16. [Check connection](#check-connection)
-17. [Offline behaviour](#offline-behaviour)
-18. [Customising](#customising)
-19. [Updating](#updating)
-20. [Troubleshooting](#troubleshooting)
-21. [Limits and known limitations](#limits-and-known-limitations)
-22. [API reference](#api-reference)
-23. [Testing checklist](#testing-checklist)
-24. [Automated tests](#automated-tests)
+16. [Zakat calculator](#zakat-calculator)
+17. [Payment mode groups](#payment-mode-groups)
+18. [Check connection](#check-connection)
+19. [Offline behaviour](#offline-behaviour)
+20. [Customising](#customising)
+21. [Updating](#updating)
+22. [Troubleshooting](#troubleshooting)
+23. [Limits and known limitations](#limits-and-known-limitations)
+24. [API reference](#api-reference)
+25. [Testing checklist](#testing-checklist)
+26. [Automated tests](#automated-tests)
 
 ---
 
@@ -53,7 +55,8 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Backup** | Every Sunday the script saves a full copy of the whole sheet to a Drive folder and keeps the newest 8. A failed backup is logged and emailed. |
 | **Connection check** | A **Check connection** link on every screen tests each step between the phone and your script, says exactly what to fix, and makes a report you can paste into a message. |
 | **Payment mode groups** | Payment modes sit in groups (Cash & Over-the-Counter, Cards, Bank Transfers & Rails, Mobile Wallets & EMIs, Billing & E-Commerce, International & Remittances). The app's box shows the groups, with what each mode is used for under it. The sheet, the Dashboard and the year report use the groups too. |
-| **Automated tests** | A `tests` folder with 316 checks you can run on your computer before you change or upload anything. |
+| **Zakat calculator** | In the Funds tab: works out Zakat from your gold, silver, cash, business, investments, debts and chosen funds against the nisab, takes off what you have already paid, keeps a record each year, and can set the Zakat fund's target to what is still to pay. A calculator, not a fatwa. |
+| **Automated tests** | A `tests` folder with 419 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -165,7 +168,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.11"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.12"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -300,6 +303,12 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 3. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
 4. In the sheet, **reload it**, then use **Expense Tracker > Load the grouped payment modes** once. Older names still in use are kept under **Older names**. See [Payment mode groups](#payment-mode-groups).
 5. Open the app online on each phone. The payment mode box shows the groups. **Check connection** should show script version 2.11.
+
+### From version 2.11 to 2.12
+
+1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy). No `setup()` is needed: the `Zakat` tab is made the first time the calculator is used.
+2. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
+3. Open the app online and tap **Check connection**: the script version should show 2.12. In the Funds tab, choose **Zakat calculator**.
 
 ---
 
@@ -594,7 +603,7 @@ A fund is money you build up over months and pay out later, so it is **earmarked
 
 Zakat can be paid in portions: each payment lowers the balance. Qurbani is usually one payment around Eid-ul-Adha. Eid moves about ten days earlier each year, so plan the monthly amount for the month you expect to pay.
 
-> The tracker only records and totals. It does **not** calculate how much Zakat is due, which depends on your wealth on your Zakat date. Use a scholar or a trusted calculator. The set-aside is a plan, not a bank transfer.
+> To work out how much Zakat is due, use the [Zakat calculator](#zakat-calculator) in the Funds tab. It is a calculator, not a fatwa: you choose the figures. The set-aside is a plan, not a bank transfer.
 
 ### Adding your own funds
 
@@ -760,6 +769,53 @@ Every **Sunday at about 2 am** the script makes a complete copy of your whole sh
 
 ---
 
+## Zakat calculator
+
+In the app, open the **Funds** tab and choose **Zakat calculator** at the bottom of the box (or tap the button at the bottom of **All funds**). It works out how much Zakat is due from the figures you enter, using the rules below. It is **a calculator, not a fatwa**: what counts as zakatable, and which debts may be taken off, differs between schools, so every figure is yours to choose. Ask a scholar about anything you are unsure of.
+
+**The rules it uses**
+
+- Zakat is **2.5%** (one fortieth) of your **net wealth**, once that wealth reaches the **nisab** and has been held for a lunar year.
+- The nisab is **87.48 g of gold** (7.5 tola) or **612.36 g of silver** (52.5 tola), at the price per gram that you enter. Which one to use is **your choice**: many use silver when wealth is mixed (cash, business, savings) and gold when everything is in gold. The calculator also tells you what the other standard would give, when the answer differs.
+- **Net wealth** = what you own (gold, silver, cash and bank, business, investments, money owed to you, other, and the funds you tick) minus debts due now.
+- When the nisab is reached, Zakat is due on the **whole** net wealth, not only the part above the nisab. It is rounded **up** to the rupee.
+- Zakat you have **already paid** is taken off: what you paid out of the Zakat fund since a date you choose, plus anything you add under **Paid elsewhere**.
+
+**What you enter**
+
+| Section | What it is |
+|---|---|
+| **Prices and nisab** | The nisab standard, the price of silver and of gold per gram, and your **Zakat date**. Prices change every day and the app does not look them up: enter today's. A price per tola divided by 11.664 gives the price per gram. |
+| **What you own** | Grams of gold and of silver. Your **funds**: tick the ones to include. The **Zakat fund is left out at first**, because money already set aside to pay Zakat is not wealth you are still to pay on; tick it if your scholar says otherwise. |
+| **Other things you own** | Items you add: cash and bank, business, investments, money owed to you, other. Each has a description and an amount. |
+| **What you owe** | Debts due now, added the same way. Whether and which debts may be taken off is a matter for your scholar. |
+| **Zakat already paid** | The date to count payments from (a year ago to begin with), what has been paid from the Zakat fund since then, and **Paid elsewhere**. |
+
+The **Result** box updates as you type, before you save: gold and silver values, funds, total owned, debts, net wealth, the nisab, then **Zakat due**, **Paid so far** and **Still to pay**. If the price needed for the chosen standard is missing, it asks for it and does not guess a nisab.
+
+**Saving and keeping records**
+
+- **Save** keeps the figures in the sheet's `Zakat` tab, so everyone in the family sees the same ones. Saving needs an internet connection; the calculator opens offline from what was saved on the phone, marked "Last loaded numbers".
+- **Save this year's record** adds a line to the saved records (Zakat date, net wealth, nisab, standard, Zakat due, paid, who saved it). A record for the same Zakat date is replaced, so you can refine it before the date. The newest 60 are kept.
+- **Set the Zakat fund target** (needs a Zakat date in the future) sets the Zakat fund's target to **what is still to pay**, with that date, after you confirm. It also makes the fund **count its balance** (see [Fund targets and reminders](#fund-targets-and-reminders)), so the fund's progress shows how much of the Zakat still to be paid is already set aside, and the reminders start again for the new target.
+- **Pay Zakat** opens the payment form with the Zakat fund chosen.
+
+**Zakat in Pakistan.** Banks deduct Zakat at source from savings accounts on the 1st of Ramadan unless you have filed an exemption declaration. If a bank deducted yours, add the amount under **Paid elsewhere**. The nisab the government announces for that deduction is a different figure from the one worked out here.
+
+**What it does not do.** It does not look up prices, track the lunar year for each asset separately, or decide what is zakatable: you choose the Zakat date and the items. It does not replace asking a scholar.
+
+**The `Zakat` tab.** Made the first time the calculator is used. You can edit it in the sheet as well as in the app.
+
+| Where | What |
+|---|---|
+| `B4` to `B13` | Nisab standard (`silver` or `gold`), gold price, silver price, gold grams, silver grams, Zakat date, count payments since, Zakat fund (name), paid elsewhere, funds left out (names, comma separated) |
+| `A16:G115` | The items: ID, Asset or Debt, group, description, amount, notes, who last saved it (up to 100) |
+| `J16:Q75` | The saved records (up to 60) |
+
+**Links.** `#zakat-calculator` opens the calculator. `#zakat` still opens the payment form with the Zakat fund chosen: it is the **Pay Zakat** home-screen shortcut.
+
+---
+
 ## Payment mode groups
 
 Payment modes are kept in **groups**, in `Settings`: column **J** is the mode and column **K** is its group.
@@ -875,7 +931,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v15` becomes `v16`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v16` becomes `v17`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -935,6 +991,11 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | My old payment mode is under "Older names" | That is where modes that entries still use are kept when the grouped list is loaded. Use **Merge an older payment mode** to fold it into a new mode, or leave it. |
 | A payment shows as `Other` | The mode you chose is not in `Settings` column J, so it was saved as `Other`. Add it to the list. |
 | The Dashboard's payment table shows "Other (no group)" | A mode has no group in column K, or there are more than seven groups. Give every mode a group, or keep to seven groups. |
+| The Zakat calculator asks for a price | The nisab needs the price per gram of the metal for the standard you chose. Enter it, or switch the standard. |
+| My result differs from another calculator or my scholar | The usual reasons are the nisab standard (silver or gold), what is counted (jewellery, shares, the Zakat fund, money owed to you) and which debts are taken off. Each of these is a figure or a choice you make here. |
+| Saving the calculator says "Connect to the internet" | Saving writes to the sheet, so it needs a connection. Your figures stay on screen until you save. |
+| The calculator has no "Set the Zakat fund target" button | There is no Zakat fund. Add a fund called Zakat (**Expense Tracker > Add a fund**), or type an existing fund's name in `Zakat!B11`. |
+| "Choose a Zakat date in the future first" | The target needs a date to aim for. Set the Zakat date to the next time your wealth is assessed. |
 | An entry is missing from History | Only your own entries with an ID appear, and only the latest 40. |
 | No budget banner | The `Plan` tab has no income for the current month. |
 | Recurring expense was not added | `Active` must be `Yes`, the start month must have begun, and `installTriggers` must have been run. Check the day of month. |
@@ -962,6 +1023,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Emails | About 100 per day on a personal Google account |
 | Category limits | One monthly limit per category, on the 39 category rows. The Dashboard table shows the first 20 |
 | Languages | English and Urdu |
+| Zakat calculator | Up to 100 items and 60 saved records |
 | Backups | The newest 8 copies of the sheet are kept in Drive, so they use about 8 times the sheet's size |
 
 Other things to know:
@@ -980,7 +1042,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.11"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.12"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -994,6 +1056,11 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 | `health` | yes | none | `{"ok":true,"version":...,"tz":...,"triggers":{runRecurring, checkFundReminders, sendWeeklySummary, sendMonthlySummary, runBackup: true/false},"emailQuota":n,"lastBackup":{at, ok, name or error}|null,"missingTabs":[...],"expenseRows":n}`: used by the Check connection screen. Nothing personal in it |
 | `funds_overview` | yes | none | `{"ok":true,"funds":[...],"totals":{...}}`: for every fund its balance, collected and spent to date, this month's collection and spending, and its target status. `totals` has the combined balance, targets, amount still to reach and the number behind |
 | `fund_statement` | yes | `fund` (the fund's name) | `{"ok":true,"v":2,"fund":{...},"months":[...],"deposits":[...],"dispersals":[...],...}`. `fund` has the opening balance, `collectedToDate`, `spentToDate`, balance and the target details. `months` lists the ledger months up to today (collected, spent, deposits, balance). `deposits` are entries whose Device Name is `Recurring`; `dispersals` are all others in the fund's category. Each list holds up to 100 entries from any person, newest first, with a `counted` flag, plus `depositCount`, `depositTotal`, `dispersalCount`, `dispersalTotal` and `earlierCount` |
+| `zakat_get` | yes | none | The calculator's saved figures and items, the funds' balances, the result, Zakat paid from the Zakat fund and the saved records |
+| `zakat_save` | yes | `settings`, `items` | Saves the whole calculator (refuses a bad number, date, standard, fund or item, and changes nothing) and returns what `zakat_get` returns |
+| `zakat_paid` | yes | `fund`, `from` | `{"ok":true,"paid":n}`: what was paid out of the fund from that date (spending only, never deposits) |
+| `zakat_snapshot` | yes | none | Saves this year's record and returns the saved records |
+| `zakat_apply_target` | yes | `date` | Sets the Zakat fund's target to what is still to pay, with that date, and makes the fund count its balance |
 | `year_report` | yes | `year` (default: this year) | `{"ok":true,"year":...,"months":[...],"totals":{...},"byType":{...},"categories":[...],"people":[...],"payments":[...],"biggest":{...},"funds":[...],"prev":{...}}`. `months` is the scorecard: for each month up to today its income, goal, allowance, spent, fixed costs, savings, left, variance, whether the goal was met and the savings rate |
 | `summary` | yes | `period` (`week` or `month`), `date`, optional `detail: true` | `{"ok":true,"stats":{...},"prev":{...}}`. With `detail`, `stats` also has `byCategory`, `daily` and (for months) `weeks`, and the reply includes fund balances in `funds` the fund targets in `targets`, and the category limits in `limits`. |
 | `reflect` | yes | `kind` (`Weekly`/`Monthly`), `date`, `q1`, `q2`, `q3`, `id` | `{"ok":true}` |
@@ -1034,6 +1101,7 @@ After installing, check each of these once:
 - [ ] Unlock the app, tap **Turn on fingerprint**, close the app and reopen it: Android asks for your fingerprint and the app opens. Cancel it once: the PIN still works
 - [ ] Tap **اردو**: every screen turns right to left in Urdu. Tap **English** and it returns. Close and reopen: the choice is kept
 - [ ] Set a Qurbani target and date in `Settings`: the Reports tab shows its progress and the monthly amount needed
+- [ ] Funds > **Zakat calculator**: enter the silver price, add a cash item, and check the **Zakat due** is 2.5% of the net wealth. Tap **Save**, close the app and reopen it: the figures are still there. Check the `Zakat` tab in the sheet
 - [ ] On the Funds tab tap **Deposit to this fund**, enter an amount and save: the banner, then "Deposited to your … fund: balance now …". The entry appears under **Deposits** and the balance goes up by that amount
 - [ ] Open the **Funds** tab: the balance and collected match the `Funds` tab in the sheet. The monthly bank collection is listed under **Deposits**, and a payment you make with **Pay from this fund** appears under **Spending / dispersals** with the balance dropping by that amount
 - [ ] Set the target date about 20 days away with a low balance: the Add tab shows a red fund banner, and running `checkFundReminders` sends an email once (and not a second time)
@@ -1048,10 +1116,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **316 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **419 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the nine suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the eleven suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

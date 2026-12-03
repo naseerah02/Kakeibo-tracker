@@ -27,6 +27,8 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_health.js` | The version in the ping, the health check, the weekly backup (including keeping the newest 8 and a failing backup), the scheduled jobs and the menu |
 | `test_dep.js` | The app: Deposit to this fund, the Funds tab and overview, the Reports tab and year report, offline use and Urdu |
 | `test_payments_app.js` | The grouped payment mode box and its usage note, remembering the last mode, editing an entry whose mode is no longer listed, an older script with a plain list, the year report by group |
+| `test_zakat.js` | The Zakat calculation (nisab, 2.5%, debts, funds, payments, rounding), saving and refusing bad input, the yearly records, and setting the Zakat fund's target |
+| `test_zakat_app.js` | The Zakat calculator screen: the form, the live result (cross-checked against the script's own calculation on ten scenarios), items, saving, records, the target, offline use, the links and Urdu |
 | `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
 | `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
 

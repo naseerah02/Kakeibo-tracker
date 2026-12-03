@@ -115,6 +115,12 @@
   .drow { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .dmark { width: 20px; flex: none; font-weight: 700; text-align: center; }
   .drow.ok .dmark { color: var(--ok); } .drow.bad .dmark { color: var(--err); } .drow.warn .dmark { color: var(--warn); }
+  .zk .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .zk .fundrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+  .zk .fundrow input { width: auto; }
+  .zk .res { background: var(--card, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+  .zk .res .ln { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+  .zk .res .big { font-size: 22px; font-weight: 700; }
   .fchead { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
 </style>
 </head>
@@ -244,6 +250,7 @@
       <label for="fsPick" data-i18n="fs.pick">Fund</label>
       <select id="fsPick"></select>
       <div id="fsBody" style="margin-top:12px"></div>
+      <div id="zkBody" class="zk" style="margin-top:12px" hidden></div>
     </div>
 
     <div id="tabReflect" hidden>
