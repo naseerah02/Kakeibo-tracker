@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.11', MIN_SCRIPT = '2.11';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.12', MIN_SCRIPT = '2.12';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -311,6 +311,7 @@
     var h = location.hash.replace('#', '');
     if (h === 'zakat' || h === 'qurbani') { tab = 'add'; pendingFund = h; }
     else if (/^fund-./.test(h)) { tab = 'add'; pendingFund = norm(h.slice(5)); }          // #fund-hajj for any fund you add
+    else if (h === 'zakat-calculator') { tab = 'funds'; fsFund = '__zakat'; pendingFund = ''; }   // (#zakat is the Pay Zakat shortcut)
     else if (['add', 'history', 'month', 'funds', 'reflect'].indexOf(h) >= 0) { tab = h; pendingFund = ''; }
     else return;
     if (screen === 'main') { renderTabs(); onTab(tab); tryFund(); }
@@ -944,7 +945,8 @@
     var h = '<div class="kpis"><div><small>' + esc(t('fo.balance')) + '</small><b class="' + (tot.balance < 0 ? 'neg' : '') + '">' + signed(tot.balance) + '</b></div>' +
             '<div><small>' + esc(t('fo.togo')) + '</small><b>' + (tot.target > 0 ? money(tot.remaining) : '-') + '</b></div>' +
             '<div><small>' + esc(t('fo.behind')) + '</small><b class="' + (tot.behind ? 'neg' : '') + '">' + tot.behind + '</b></div></div>' +
-            '<p class="hint" style="margin:0 0 4px">' + esc(t('fo.hint')) + '</p>' + (d.funds || []).map(fundCard).join('');
+            '<p class="hint" style="margin:0 0 4px">' + esc(t('fo.hint')) + '</p>' + (d.funds || []).map(fundCard).join('') +
+            '<p style="text-align:center;margin:14px 0 0"><button class="small" type="button" data-fszk>' + esc(t('fo.zakat')) + '</button></p>';
     if (stale) h += t('m.last');
     $('fsBody').innerHTML = h;
   }
@@ -1013,12 +1015,14 @@
   }
   async function loadFunds() {
     var list = (cfg && cfg.funds) || [];
-    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; })), function (v) { return v === '__all' ? t('fo.all') : v; });
+    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v; });
     if (!cfg) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; return; }
-    if (!list.length) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('fs.none')) + '</p>'; return; }
     var want = fsFund || '__all';
-    if (want !== '__all' && !list.some(function (f) { return f.name === want; })) want = '__all';
+    if (want !== '__all' && want !== '__zakat' && !list.some(function (f) { return f.name === want; })) want = '__all';
     $('fsPick').value = want; fsFund = want;
+    $('fsBody').hidden = want === '__zakat'; $('zkBody').hidden = want !== '__zakat';
+    if (want === '__zakat') { await loadZakat(); return; }   // the Zakat calculator
+    if (!list.length) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('fs.none')) + '</p>'; return; }
     if (want === '__all') { await loadOverview(); return; }   // the first view: every fund on one screen
     var name = want;
     var key = 'fund:' + norm(name);
@@ -1141,6 +1145,223 @@
   function openDiag() { diagFrom = screen; diagOpen = true; $('diag').hidden = false; SCREENS.forEach(function (n) { $(n).hidden = true; }); runDiag(); }
   function closeDiag() { diagOpen = false; $('diag').hidden = true; route(); }
 
+  // ---------- Zakat calculator ----------
+  // The same arithmetic as the script's zakatCalc_, so the result updates as you type. A calculator, not a fatwa.
+  var NISAB_SILVER_G = 612.36, NISAB_GOLD_G = 87.48;
+  var ZK_ASSET_GROUPS = ['Cash and bank', 'Business', 'Investments', 'Money owed to you', 'Other'];
+  var zk = null, zkDirty = false, zkEdit = null;
+  function zkNum(v) { var n = Number(String(v == null ? '' : v).replace(/,/g, '').trim()); return isFinite(n) && n > 0 ? n : 0; }
+  function zkId() { return Math.random().toString(36).slice(2, 10).padEnd(8, '0'); }
+  function zkCalc(z) {
+    var st = z.settings, rnd = Math.round, a = 0, debts = 0, fundsTotal = 0;
+    var goldValue = rnd(st.goldGrams * st.goldPrice), silverValue = rnd(st.silverGrams * st.silverPrice);
+    z.items.forEach(function (it) { if (it.type === 'debt') debts += it.amount; else a += it.amount; });
+    var out = (st.fundsOut || []).map(norm);
+    z.funds.forEach(function (f) { if (out.indexOf(norm(f.name)) === -1) fundsTotal += f.balance; });
+    a = rnd(a); debts = rnd(debts); fundsTotal = rnd(fundsTotal);
+    var assets = goldValue + silverValue + a + fundsTotal, net = Math.max(0, assets - debts);
+    var nS = st.silverPrice > 0 ? rnd(NISAB_SILVER_G * st.silverPrice) : null, nG = st.goldPrice > 0 ? rnd(NISAB_GOLD_G * st.goldPrice) : null;
+    var dueAt = function (n) { return n !== null && net > 0 && net >= n ? Math.ceil(net / 40 - 1e-9) : 0; };
+    var nisab = st.standard === 'gold' ? nG : nS, due = dueAt(nisab), paidTotal = rnd(z.paidFromFund + st.paidElsewhere);
+    return { goldValue: goldValue, silverValue: silverValue, itemsAssets: a, fundsTotal: fundsTotal, assets: assets, debts: debts, net: net, standard: st.standard,
+             nisab: nisab, nisabSilver: nS, nisabGold: nG, status: nisab === null ? 'need-price' : (due > 0 ? 'due' : 'below'), due: due,
+             dueSilver: nS === null ? null : dueAt(nS), dueGold: nG === null ? null : dueAt(nG),
+             paid: { fromFund: rnd(z.paidFromFund), elsewhere: rnd(st.paidElsewhere), total: paidTotal }, remaining: Math.max(0, due - paidTotal) };
+  }
+  function zkAdopt(r) {
+    zk = { settings: r.settings, items: r.items, funds: r.funds, zakatFund: r.zakatFund, paidFrom: r.paidFrom, paidFromFund: r.paidFromFund, history: r.history || [], today: r.today };
+    zkDirty = false; zkEdit = null;
+  }
+  function zkMsg(text, bad) { var m = $('zkMsg'); if (m) { m.textContent = text || ''; m.className = bad ? 'err' : 'hint'; } }
+  function groupText(g) { return t('zk.g.' + g); }
+  function zkRows(type) {
+    var list = zk.items.filter(function (i) { return i.type === type; });
+    if (!list.length) return '<p class="hint">' + esc(t('zk.none')) + '</p>';
+    return list.map(function (i) {
+      return '<div class="qrow"><div><b>' + esc(i.description) + '</b> &middot; ' + esc(money(i.amount)) + '</div><div class="meta">' + esc(groupText(i.group)) +
+             (i.note ? ' &middot; ' + esc(i.note) : '') + ' &nbsp; <a class="link" data-zkedit="' + esc(i.id) + '">' + esc(t('zk.edit.btn')) + '</a> <a class="link" data-zkdel="' + esc(i.id) + '">' + esc(t('zk.del.btn')) + '</a></div></div>';
+    }).join('');
+  }
+  function zkItemForm() {
+    var e = zkEdit ? zk.items.filter(function (i) { return i.id === zkEdit; })[0] : null;
+    var type = e ? e.type : 'asset';
+    var groups = ZK_ASSET_GROUPS.map(function (g) { return '<option value="' + esc(g) + '"' + (e && e.group === g ? ' selected' : '') + '>' + esc(groupText(g)) + '</option>'; }).join('');
+    return '<h3 class="sec">' + esc(t(e ? 'zk.edit' : 'zk.add')) + '</h3>' +
+      '<div class="row2"><div><label for="zkItType">' + esc(t('zk.f.type')) + '</label><select id="zkItType"><option value="asset"' + (type === 'asset' ? ' selected' : '') + '>' + esc(t('zk.f.asset')) +
+      '</option><option value="debt"' + (type === 'debt' ? ' selected' : '') + '>' + esc(t('zk.f.debt')) + '</option></select></div>' +
+      '<div><label for="zkItGroup">' + esc(t('zk.f.group')) + '</label><select id="zkItGroup">' + groups + '</select></div></div>' +
+      '<label for="zkItDesc">' + esc(t('zk.f.desc')) + '</label><input id="zkItDesc" maxlength="80" value="' + esc(e ? e.description : '') + '">' +
+      '<label for="zkItAmt">' + esc(t('zk.f.amt')) + '</label><input id="zkItAmt" inputmode="decimal" value="' + esc(e ? e.amount : '') + '">' +
+      '<button id="zkItAdd" class="small" type="button">' + esc(t(e ? 'zk.f.updbtn' : 'zk.f.addbtn')) + '</button>' +
+      (e ? ' <button id="zkItCancel" class="small" type="button">' + esc(t('zk.f.cancel')) + '</button>' : '');
+  }
+  function renderZkItems() {
+    $('zkItems').innerHTML = '<h3 class="sec">' + esc(t('zk.s.items')) + '</h3>' + zkRows('asset') + '<h3 class="sec">' + esc(t('zk.s.debts')) + '</h3>' + zkRows('debt') + zkItemForm();
+    var gsel = $('zkItGroup'), tsel = $('zkItType');
+    if (gsel && tsel) gsel.disabled = tsel.value === 'debt';
+  }
+  function renderZkResult() {
+    if (!zk) return;
+    var r = zkCalc(zk), st = zk.settings, ln = function (a, b, cls) { return '<div class="ln' + (cls ? ' ' + cls : '') + '"><span>' + esc(a) + '</span><b>' + b + '</b></div>'; };
+    var stdName = function (x) { return t('zk.r.std.' + x); };
+    var h = '<h3 class="sec" style="margin-top:0">' + esc(t('zk.r.title')) + '</h3>' +
+      ln(t('zk.r.gold'), esc(money(r.goldValue))) + ln(t('zk.r.silver'), esc(money(r.silverValue))) + ln(t('zk.r.items'), esc(money(r.itemsAssets))) + ln(t('zk.r.funds'), esc(money(r.fundsTotal))) +
+      ln(t('zk.r.assets'), esc(money(r.assets))) + ln(t('zk.r.debts'), '-' + esc(money(r.debts))) + ln(t('zk.r.net'), esc(money(r.net)));
+    if (r.status === 'need-price') {
+      h += '<p class="hint">' + esc(t('zk.r.need', { metal: t(st.standard === 'gold' ? 'zk.m.gold' : 'zk.m.silver') })) + '</p>';
+    } else {
+      h += ln(t('zk.r.nisab', { std: stdName(st.standard) }), esc(money(r.nisab)));
+      if (r.status === 'below') h += '<p class="hint">' + esc(t('zk.r.below')) + '</p>';
+      else {
+        h += '<div class="ln big"><span>' + esc(t('zk.r.due')) + '</span><b id="zkDue">' + esc(money(r.due)) + '</b></div><p class="meta" style="margin:0">' + esc(t('zk.r.rate')) + '</p>' +
+             ln(t('zk.r.paid'), esc(money(r.paid.total))) + ln(t('zk.r.remaining'), esc(money(r.remaining)), 'rem');
+      }
+      var other = st.standard === 'gold' ? 'silver' : 'gold', oDue = other === 'gold' ? r.dueGold : r.dueSilver, oNisab = other === 'gold' ? r.nisabGold : r.nisabSilver;
+      if (oNisab !== null && (oDue > 0) !== (r.due > 0)) h += '<p class="meta">' + esc(oDue > 0 ? t('zk.r.alt.due', { std: stdName(other), amt: money(oDue) }) : t('zk.r.alt.none', { std: stdName(other) })) + '</p>';
+    }
+    if (zkDirty) h += '<p class="hint">' + esc(t('zk.dirty')) + '</p>';
+    $('zkResult').innerHTML = h;
+  }
+  function zkHistory() {
+    var h = zk.history || [];
+    if (!h.length) return '';
+    return '<h3 class="sec">' + esc(t('zk.h.title')) + '</h3>' + h.map(function (x) {
+      return '<p class="meta" style="margin:0 0 4px">' + esc(t('zk.h.line', { date: x.zakatDate || x.saved, net: money(x.net), nisab: money(x.nisab), due: money(x.due), paid: money(x.paid) })) + '</p>';
+    }).join('');
+  }
+  function renderZakat(stale) {
+    var st = zk.settings, sel = function (v) { return st.standard === v ? ' selected' : ''; }, inp = function (n) { return n ? esc(String(n)) : ''; };
+    var fundsHtml = zk.funds.length ? '<h3 class="sec">' + esc(t('zk.funds')) + '</h3><p class="meta">' + esc(t('zk.funds.help')) + '</p>' + zk.funds.map(function (f) {
+      var out = (st.fundsOut || []).map(norm).indexOf(norm(f.name)) >= 0;
+      return '<label class="fundrow"><input type="checkbox" data-zkfund="' + esc(f.name) + '"' + (out ? '' : ' checked') + '> <span>' + esc(f.name) + ' &middot; ' + esc(money(f.balance)) + '</span></label>';
+    }).join('') : '';
+    var paidLine = zk.zakatFund ? '<p class="meta" id="zkPaidFund">' + esc(t('zk.paidfund', { fund: zk.zakatFund, date: st.paidFrom || zk.paidFrom, amt: money(zk.paidFromFund) })) + '</p>' : '<p class="hint">' + esc(t('zk.nofund')) + '</p>';
+    $('zkBody').innerHTML =
+      '<p class="hint">' + esc(t('zk.disclaimer')) + '</p><p id="zkMsg" class="hint"></p>' +
+      '<h3 class="sec">' + esc(t('zk.s.prices')) + '</h3>' +
+      '<label for="zkStd">' + esc(t('zk.std')) + '</label><select id="zkStd"><option value="silver"' + sel('silver') + '>' + esc(t('zk.std.silver')) + '</option><option value="gold"' + sel('gold') + '>' + esc(t('zk.std.gold')) + '</option></select>' +
+      '<p class="meta">' + esc(t('zk.std.help')) + '</p>' +
+      '<div class="row2"><div><label for="zkSP">' + esc(t('zk.sp')) + '</label><input id="zkSP" inputmode="decimal" value="' + inp(st.silverPrice) + '"></div>' +
+      '<div><label for="zkGP">' + esc(t('zk.gp')) + '</label><input id="zkGP" inputmode="decimal" value="' + inp(st.goldPrice) + '"></div></div><p class="meta">' + esc(t('zk.price.help')) + '</p>' +
+      '<label for="zkDate">' + esc(t('zk.date')) + '</label><input id="zkDate" type="date" value="' + esc(st.zakatDate || '') + '"><p class="meta">' + esc(t('zk.date.help')) + '</p>' +
+      '<h3 class="sec">' + esc(t('zk.s.own')) + '</h3>' +
+      '<div class="row2"><div><label for="zkGoldG">' + esc(t('zk.gold.g')) + '</label><input id="zkGoldG" inputmode="decimal" value="' + inp(st.goldGrams) + '"></div>' +
+      '<div><label for="zkSilverG">' + esc(t('zk.silver.g')) + '</label><input id="zkSilverG" inputmode="decimal" value="' + inp(st.silverGrams) + '"></div></div>' +
+      fundsHtml + '<div id="zkItems"></div>' +
+      '<h3 class="sec">' + esc(t('zk.s.paid')) + '</h3>' +
+      '<label for="zkPaidFrom">' + esc(t('zk.paidfrom')) + '</label><input id="zkPaidFrom" type="date" value="' + esc(st.paidFrom || zk.paidFrom || '') + '">' + paidLine +
+      '<label for="zkPaidElse">' + esc(t('zk.paid.else')) + '</label><input id="zkPaidElse" inputmode="decimal" value="' + inp(st.paidElsewhere) + '"><p class="meta">' + esc(t('zk.paid.else.help')) + '</p>' +
+      '<div id="zkResult" class="res"></div>' +
+      '<button id="zkSave" class="primary" type="button">' + esc(t('zk.save')) + '</button>' +
+      '<p style="text-align:center;margin:10px 0 0"><button id="zkSnap" class="small" type="button">' + esc(t('zk.snap')) + '</button> ' +
+      (zk.zakatFund ? '<button id="zkTarget" class="small" type="button">' + esc(t('zk.target')) + '</button> <button id="zkPay" class="small" type="button">' + esc(t('zk.pay')) + '</button>' : '') + '</p>' +
+      zkHistory() + '<p class="meta">' + esc(t('zk.note.pk')) + '</p>' + (stale ? t('m.last') : '');
+    renderZkItems(); renderZkResult();
+  }
+  async function loadZakat() {
+    var cached = await Core.kvGet('zakat');
+    if (cached && cached.v === 1 && !zkDirty) { zkAdopt(cached); renderZakat(true); }
+    else if (!zk) $('zkBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>';
+    if (!conn || !conn.token || zkDirty) { if (zk && zkDirty) renderZakat(false); return; }
+    try {
+      var r = await Core.api(conn, 'zakat_get');
+      if (r && r.ok) { await Core.kvSet('zakat', r); if (!zkDirty && $('fsPick').value === '__zakat') { zkAdopt(r); renderZakat(false); } }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else if (!zk) $('zkBody').innerHTML = '<p class="hint">' + esc(errText((r && r.error) || '')) + '</p>';
+    } catch (e) {
+      if (!zk) $('zkBody').innerHTML = t('zk.offline');
+    }
+  }
+  function zkPayload() {
+    var st = zk.settings;
+    return { settings: { standard: st.standard, goldPrice: st.goldPrice, silverPrice: st.silverPrice, goldGrams: st.goldGrams, silverGrams: st.silverGrams, zakatDate: st.zakatDate || '',
+                         paidFrom: st.paidFrom || '', zakatFund: zk.zakatFund || '', paidElsewhere: st.paidElsewhere, fundsOut: st.fundsOut || [] },
+             items: zk.items.map(function (i) { return { id: i.id, type: i.type, group: i.group, description: i.description, amount: i.amount, note: i.note || '' }; }) };
+  }
+  async function zkSave() {
+    if (!conn || !conn.token || !navigator.onLine) { zkMsg(t('zk.offline.save'), true); return false; }
+    try {
+      var r = await Core.api(conn, 'zakat_save', zkPayload());
+      if (r && r.ok) { await Core.kvSet('zakat', r); zkAdopt(r); renderZakat(false); zkMsg(t('zk.saved')); return true; }
+      zkMsg(errText((r && r.error) || ''), true);
+    } catch (e) { zkMsg(t('zk.offline.save'), true); }
+    return false;
+  }
+  async function zkRefreshPaid() {
+    if (!conn || !conn.token || !navigator.onLine || !zk.zakatFund) return;
+    var from = zk.settings.paidFrom || zk.paidFrom;
+    try {
+      var r = await Core.api(conn, 'zakat_paid', { fund: zk.zakatFund, from: from });
+      if (r && r.ok) { zk.paidFromFund = r.paid; var m = $('zkPaidFund'); if (m) m.textContent = t('zk.paidfund', { fund: zk.zakatFund, date: from, amt: money(r.paid) }); renderZkResult(); }
+    } catch (e) { /* keeps the figure it had */ }
+  }
+  function zkField(el, committed) {
+    if (!zk || !el) return;
+    var st = zk.settings, id = el.id || '';   // a fund's tick box has no id: it carries data-zkfund
+    if (id === 'zkSP') st.silverPrice = zkNum(el.value);
+    else if (id === 'zkGP') st.goldPrice = zkNum(el.value);
+    else if (id === 'zkGoldG') st.goldGrams = zkNum(el.value);
+    else if (id === 'zkSilverG') st.silverGrams = zkNum(el.value);
+    else if (id === 'zkPaidElse') st.paidElsewhere = zkNum(el.value);
+    else if (id === 'zkStd' && committed) st.standard = el.value;
+    else if (id === 'zkDate' && committed) st.zakatDate = el.value;
+    else if (id === 'zkPaidFrom' && committed) { st.paidFrom = el.value; zkRefreshPaid(); }
+    else if (id === 'zkItType') { var g = $('zkItGroup'); if (g) g.disabled = el.value === 'debt'; return; }
+    else if (el.getAttribute && el.getAttribute('data-zkfund') !== null && committed) {
+      var name = el.getAttribute('data-zkfund'), out = (st.fundsOut || []).filter(function (n) { return norm(n) !== norm(name); });
+      if (!el.checked) out.push(name);
+      st.fundsOut = out;
+    } else return;
+    zkDirty = true; renderZkResult();
+  }
+  async function zkTargetAction() {
+    var st = zk.settings;
+    if (!st.zakatDate || st.zakatDate <= zk.today) { zkMsg(t('zk.target.date'), true); return; }
+    var r0 = zkCalc(zk);
+    if (r0.status === 'need-price') { zkMsg(errText('Enter the metal price first'), true); return; }
+    if (r0.remaining <= 0) { zkMsg(errText('Nothing is due'), true); return; }
+    if (!window.confirm(t('zk.target.confirm', { fund: zk.zakatFund, amt: money(r0.remaining), date: st.zakatDate }))) return;
+    if (zkDirty && !(await zkSave())) return;
+    try {
+      var r = await Core.api(conn, 'zakat_apply_target', { date: zk.settings.zakatDate });
+      if (r && r.ok) {
+        await Core.kvDel('funds:all'); await Core.kvDel('fund:' + norm(r.fund));
+        zkMsg(t('zk.target.done', { fund: r.fund, amt: money(r.target), date: r.date }));
+      } else zkMsg(errText((r && r.error) || ''), true);
+    } catch (e) { zkMsg(t('zk.offline.save'), true); }
+  }
+  function zkClick(ev) {
+    var tg = ev.target;
+    if (!zk || !tg) return;
+    var id = tg.id, ed = tg.getAttribute && tg.getAttribute('data-zkedit'), dl = tg.getAttribute && tg.getAttribute('data-zkdel');
+    if (ed) { zkEdit = ed; renderZkItems(); return; }
+    if (dl) { zk.items = zk.items.filter(function (i) { return i.id !== dl; }); zkEdit = null; zkDirty = true; renderZkItems(); renderZkResult(); return; }
+    if (id === 'zkItCancel') { zkEdit = null; renderZkItems(); return; }
+    if (id === 'zkItAdd') {
+      var desc = $('zkItDesc').value.trim(), amt = zkNum($('zkItAmt').value), type = $('zkItType').value;
+      if (!desc || !amt) { zkMsg(t('zk.f.need'), true); return; }
+      var group = type === 'debt' ? 'Debts due' : $('zkItGroup').value, e = zkEdit ? zk.items.filter(function (i) { return i.id === zkEdit; })[0] : null;
+      if (e) { e.type = type; e.group = group; e.description = desc; e.amount = amt; }
+      else zk.items.push({ id: zkId(), type: type, group: group, description: desc, amount: amt, note: '' });
+      zkEdit = null; zkDirty = true; zkMsg(''); renderZkItems(); renderZkResult(); return;
+    }
+    if (id === 'zkSave') { zkSave(); return; }
+    if (id === 'zkSnap') {
+      (async function () {
+        if (!conn || !conn.token || !navigator.onLine) { zkMsg(t('zk.offline.save'), true); return; }
+        if (zkDirty && !(await zkSave())) return;
+        try {
+          var r = await Core.api(conn, 'zakat_snapshot');
+          if (r && r.ok) { zk.history = r.history; renderZakat(false); zkMsg(t('zk.snapped')); }
+          else zkMsg(errText((r && r.error) || ''), true);
+        } catch (x) { zkMsg(t('zk.offline.save'), true); }
+      })();
+      return;
+    }
+    if (id === 'zkTarget') { zkTargetAction(); return; }
+    if (id === 'zkPay') { switchTab('add'); chooseFund(norm(zk.zakatFund)); return; }
+  }
+
   // ---------- events ----------
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
@@ -1153,8 +1374,12 @@
   $('amount').addEventListener('input', renderPreview);
   $('date').addEventListener('change', renderPreview);
   $('monPeriod').addEventListener('change', loadMonth);
+  $('zkBody').addEventListener('input', function (ev) { zkField(ev.target, false); });
+  $('zkBody').addEventListener('change', function (ev) { zkField(ev.target, true); });
+  $('zkBody').addEventListener('click', zkClick);
   $('fsPick').addEventListener('change', function () { fsFund = $('fsPick').value; loadFunds(); });
   $('fsBody').addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-fszk]')) { fsFund = '__zakat'; loadFunds(); return; }
     var card = ev.target.closest('[data-fo]');
     if (card) { fsFund = card.getAttribute('data-fo'); loadFunds(); return; }
     var b = ev.target.closest('button[data-fspay]');

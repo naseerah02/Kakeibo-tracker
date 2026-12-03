@@ -9,10 +9,12 @@ const suites = [
   ['test_rep.js',              'Backend: funds overview, year report, monthly scorecard'],
   ['test_targets.js',          'Backend: what a fund target counts (collected or balance)'],
   ['test_payments.js',         'Backend: payment mode groups, loading and merging, year report and Dashboard'],
+  ['test_zakat.js',            'Backend: Zakat calculation, saved state, yearly records, fund target'],
   ['test_health.js',           'Backend: version, health check, weekly backup, scheduled jobs'],
   ['test_dep.js',              'App: deposits, funds tab, reports tab, offline'],
   ['test_diag.js',             'App: connection check'],
   ['test_payments_app.js',     'App: grouped payment modes, notes, year report by group'],
+  ['test_zakat_app.js',        'App: Zakat calculator screen, live result, saving, target, offline, Urdu'],
   ['test_limits_bio_urdu.js',  'App: category limits, fingerprint lock, Urdu'],
 ];
 let passed = 0, total = 0, bad = 0;
