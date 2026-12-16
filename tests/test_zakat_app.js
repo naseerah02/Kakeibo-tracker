@@ -3,7 +3,7 @@
 const {JSDOM}=require('jsdom'); const fs=require('fs'), path=require('path'), vm=require('vm'); const FDB=require('fake-indexeddb'); const {webcrypto}=require('crypto');
 const ROOT=process.env.TRACKER_DIR||path.join(__dirname,'..'); const dir=path.join(ROOT,'offline-app')+path.sep;
 const core=fs.readFileSync(dir+'core.js','utf8'), appjs=fs.readFileSync(dir+'app.js','utf8'), i18n=fs.readFileSync(dir+'i18n.js','utf8'), indexHtml=fs.readFileSync(dir+'index.html','utf8'), codeGs=fs.readFileSync(path.join(ROOT,'Code.gs'),'utf8');
-const html=indexHtml.replace('<script src="i18n.js"></script>','<script>'+i18n+'</script>').replace('<script src="core.js"></script>','<script>'+core+'</script>').replace('<script src="app.js"></script>','<script>'+appjs+'</script>');
+const html=indexHtml.replace('<script src="voice.js"></script>','<script>'+fs.readFileSync(dir+'voice.js','utf8')+'</script>').replace('<script src="i18n.js"></script>','<script>'+i18n+'</script>').replace('<script src="core.js"></script>','<script>'+core+'</script>').replace('<script src="app.js"></script>','<script>'+appjs+'</script>');
 // the script's own calculation, for comparison
 const ctx={}; vm.createContext(ctx); vm.runInContext(codeGs.replace(/^const /gm,'var '),ctx); const serverCalc=ctx.zakatCalc_;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

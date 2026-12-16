@@ -121,6 +121,10 @@
   .zk .res { background: var(--card, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
   .zk .res .ln { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
   .zk .res .big { font-size: 22px; font-weight: 700; }
+  .seg { display: flex; gap: 6px; margin: 8px 0; }
+  .seg button { flex: 1; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #micBtn.live { background: var(--err); border-color: var(--err); color: #fff; }
   .fchead { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
 </style>
 </head>
@@ -189,6 +193,7 @@
     <div id="tabAdd">
       <p class="banner" id="banner" hidden></p>
       <div class="banner" id="limitNote" hidden></div>
+      <div class="banner" id="allowNote" hidden></div>
       <div class="banner" id="fundNote" hidden><span id="fundNoteText"></span><button id="fundNoteX" class="small" type="button" style="margin-top:8px" data-i18n="fundnote.hide">Hide for today</button></div>
       <div class="banner" id="depositBar" hidden>
         <span id="depositText"></span><br>
@@ -202,6 +207,7 @@
       <div id="fundChips" class="chips" hidden></div>
       <div id="favs" class="chips" hidden></div>
 
+      <div id="voiceBar" hidden style="margin:2px 0 8px"><button id="micBtn" class="small" type="button">🎤 <span id="micLabel" data-i18n="voice.btn">Speak an entry</span></button><p id="micMsg" class="hint" style="margin:6px 0 0"></p></div>
       <label for="amount"><span data-i18n="f.amount">Amount</span> (<span id="cur">PKR</span>) *</label>
       <div class="amount-wrap"><span id="curTag">PKR</span><input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
       <p id="preview" hidden></p>
@@ -234,10 +240,14 @@
     </div>
 
     <div id="tabHistory" hidden>
-      <p class="hint" data-i18n="hist.hint">Your latest entries. Tap Edit to change one, or Delete to remove it.</p>
+      <div id="histSeg" class="seg" hidden><button type="button" data-hm="mine" class="on" data-i18n="hist.mine">Mine</button><button type="button" data-hm="all" data-i18n="hist.all">Everyone</button></div>
+      <p class="hint" id="histHint" data-i18n="hist.hint">Your latest entries. Tap Edit to change one, or Delete to remove it.</p>
+      <select id="histPerson" hidden></select>
       <button id="histRefresh" class="small" type="button" data-i18n="hist.refresh">Refresh</button>
       <p id="histNote"></p>
       <div id="histList"></div>
+      <div id="histAll" hidden></div>
+      <p style="text-align:center"><button id="histMore" class="small" type="button" hidden data-i18n="hh.more">Show more</button></p>
     </div>
 
     <div id="tabMonth" hidden>
@@ -292,6 +302,7 @@
 </main>
 <script src="i18n.js"></script>
 <script src="core.js"></script>
+<script src="voice.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

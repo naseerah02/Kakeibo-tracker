@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.13';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.14';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -181,6 +181,16 @@ function setup() {
   if (!String(st.getRange('Q1').getValue())) {
     st.getRange('Q1').setValue('Target counts').setFontWeight('bold');
     st.getRange('Q2:Q10').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Collected', 'Balance'], true).setAllowInvalid(false).build());
+  }
+
+  // Personal allowances (pocket money): S person, T monthly amount, U categories that do not count. Blank = no allowance.
+  if (!String(st.getRange('S1').getValue())) {
+    st.getRange('S1:U1').setValues([['Person (allowance)', 'Monthly allowance (PKR)', 'Not counted: categories (comma separated)']]).setFontWeight('bold');
+  }
+  // Whether the app shows everyone's entries (read-only) and everyone's allowance figures.
+  if (!String(st.getRange('A5').getValue())) {
+    st.getRange('A5:B5').setValues([['Show everyone\'s entries in the app (Yes or No)', 'Yes']]);
+    st.getRange('B5').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No'], true).setAllowInvalid(false).build());
   }
 
   // Plan: a monthly set-aside column for each fund (part of the Savings goal). Headings follow the fund names in Settings.
@@ -416,16 +426,22 @@ function doPost(e) {
 }
 
 function route_(p) {
+  return scopeAllowances_(routeAction_(p), p);
+}
+
+function routeAction_(p) {
   const action = String(p.action || 'save');
   if (action === 'otp_request') return otpRequest_(p);     // no token yet
   if (action === 'otp_verify') return otpVerify_(p);
 
   const auth = authenticate_(p);
   if (!auth) return { ok: false, error: 'Not authorised' };
+  p.__auth = auth;   // kept for scopeAllowances_
   switch (action) {
     case 'config': return configFor_(auth);
     case 'save': return saveExpense_(p, auth);
     case 'recent': return recentEntries_(auth);
+    case 'household': return householdHistory_(p, auth);
     case 'update': return updateEntry_(p, auth);
     case 'delete': return deleteEntry_(p, auth);
     case 'summary': return summaryFor_(p);
@@ -455,6 +471,7 @@ function configFor_(auth) {
     kakeiboTypes: KAKEIBO_TYPES,
     payments: cfg.payments,
     paymentGroups: cfg.paymentGroups,
+    householdHistory: cfg.householdHistory,
     lockSeconds: LOCK_SECONDS,
     warnAt: cfg.warnAt,
     funds: cfg.funds.map(function (f) { return { name: f.name, category: f.category }; }),
@@ -741,9 +758,9 @@ function planFor_(dateStr) {
 function getBudget_(dateStr) {
   const cfg = getConfig_(), rows = readExpenses_();
   const ym = dateStr.slice(0, 7);
-  const limits = categoryLimits_(rows, ym, cfg);
+  const limits = categoryLimits_(rows, ym, cfg), allowances = personalAllowances_(rows, ym, cfg);
   const plan = planFor_(dateStr);
-  if (!plan) return { hasPlan: false, ym: ym, limits: limits };
+  if (!plan) return { hasPlan: false, ym: ym, limits: limits, allowances: allowances };
   const y = +dateStr.slice(0, 4), m = +dateStr.slice(5, 7), day = +dateStr.slice(8, 10);
   const daysInMonth = new Date(y, m, 0).getDate();
   const weekIndex = Math.floor((day - 1) / 7);
@@ -759,7 +776,7 @@ function getBudget_(dateStr) {
   });
   const weekAllowance = plan.free / daysInMonth * (wEnd - wStart + 1);
   return { hasPlan: true, ym: ym, week: weekIndex + 1, weekAllowance: Math.round(weekAllowance), weekLeft: Math.round(weekAllowance - weekSpent),
-           monthLeft: Math.round(plan.free - monthSpent), free: Math.round(plan.free), limits: limits };
+           monthLeft: Math.round(plan.free - monthSpent), free: Math.round(plan.free), limits: limits, allowances: allowances };
 }
 
 /** Spending so far in `ym` for every category that has a monthly limit (Settings column G). Savings entries are not spending. */
@@ -1236,7 +1253,7 @@ function summaryFor_(p) {
   const stats = computeStats_(rows, period, dateStr, cfg, !!p.detail);
   const prev = computeStats_(rows, period, previousDate_(period, dateStr), cfg);
   const res = { ok: true, stats: stats, prev: { label: prev.label, spent: prev.spent } };
-  if (p.detail) { res.funds = fundBalances_(dateStr); res.targets = fundTargets_(today_()); res.limits = categoryLimits_(rows, dateStr.slice(0, 7), cfg); }   // for the app's Month tab
+  if (p.detail) { res.funds = fundBalances_(dateStr); res.targets = fundTargets_(today_()); res.limits = categoryLimits_(rows, dateStr.slice(0, 7), cfg); res.allowances = personalAllowances_(rows, dateStr.slice(0, 7), cfg); }   // for the app's Month tab
   return res;
 }
 
@@ -1271,7 +1288,7 @@ function money_(n) {
 }
 
 /** The HTML for the weekly and monthly emails. */
-function summaryHtml_(title, s, prev, funds, monthStats, targets, limits) {
+function summaryHtml_(title, s, prev, funds, monthStats, targets, limits, allowances) {
   const row = function (a, b) { return '<tr><td style="padding:3px 12px 3px 0">' + a + '</td><td style="padding:3px 0;text-align:right"><b>' + b + '</b></td></tr>'; };
   let h = '<div style="font-family:Arial,sans-serif;max-width:480px;color:#0f172a">';
   h += '<h2 style="margin:0 0 4px">' + title + '</h2><div style="color:#64748b;margin-bottom:12px">' + s.label + '</div>';
@@ -1307,6 +1324,12 @@ function summaryHtml_(title, s, prev, funds, monthStats, targets, limits) {
         (l.spent > l.limit ? ' <span style="color:#b91c1c">over by ' + money_(l.spent - l.limit) + '</span>' : '');
     }).join('<br>');
   }
+  if (allowances && allowances.length) {
+    h += '<p style="margin-bottom:4px"><b>Personal allowances</b></p>' + allowances.map(function (a) {
+      const name = String(a.person).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      return name + ': ' + money_(a.spent) + ' of ' + money_(a.allowance) + ' (' + a.pct + '%)' + (a.spent > a.allowance ? ' <span style="color:#b91c1c">over by ' + money_(a.spent - a.allowance) + '</span>' : '');
+    }).join('<br>');
+  }
   const link = PWA_URL ? PWA_URL.replace(/\/?$/, '/') + '#reflect' : '';
   h += '<p style="margin-top:18px">Take two minutes to reflect: what went well, and what will you do differently?' +
     (link ? ' <a href="' + link + '">Open the app</a>' : '') + '</p></div>';
@@ -1325,7 +1348,7 @@ function sendWeeklySummary() {
   const wk = computeStats_(rows, 'week', today, cfg);
   const prev = computeStats_(rows, 'week', previousDate_('week', today), cfg);
   const mo = computeStats_(rows, 'month', today, cfg);
-  sendEmail_('Weekly money summary: ' + wk.label, summaryHtml_('Your weekly summary', wk, prev, fundBalances_(today), mo, fundTargets_(today), categoryLimits_(rows, today.slice(0, 7), cfg)));
+  sendEmail_('Weekly money summary: ' + wk.label, summaryHtml_('Your weekly summary', wk, prev, fundBalances_(today), mo, fundTargets_(today), categoryLimits_(rows, today.slice(0, 7), cfg), personalAllowances_(rows, today.slice(0, 7), cfg)));
 }
 
 /** Scheduled on the 1st of the month: the month that just ended. */
@@ -1334,7 +1357,7 @@ function sendMonthlySummary() {
   const last = previousDate_('month', today_());
   const mo = computeStats_(rows, 'month', last, cfg);
   const prev = computeStats_(rows, 'month', previousDate_('month', last), cfg);
-  sendEmail_('Monthly money summary: ' + mo.label, summaryHtml_('Your monthly summary', mo, prev, fundBalances_(last), null, fundTargets_(today_()), categoryLimits_(rows, last.slice(0, 7), cfg)));
+  sendEmail_('Monthly money summary: ' + mo.label, summaryHtml_('Your monthly summary', mo, prev, fundBalances_(last), null, fundTargets_(today_()), categoryLimits_(rows, last.slice(0, 7), cfg), personalAllowances_(rows, last.slice(0, 7), cfg)));
 }
 
 // ======================================================================
@@ -1868,6 +1891,74 @@ function healthCheck_() {
 // Settings and small helpers
 // ======================================================================
 
+/** Personal allowances (pocket money) in Settings S (person), T (monthly amount) and U (categories that do not count, comma separated). */
+function readAllowances_(st) {
+  const out = [];
+  st.getRange('S2:U9').getValues().forEach(function (r) {
+    const person = String(r[0] || '').trim(), amount = Math.round(zakatNum_(r[1]));
+    if (person && amount > 0) out.push({ person: person, amount: amount, excluded: String(r[2] || '').split(',').map(function (x) { return x.trim(); }).filter(String) });
+  });
+  return out;
+}
+
+/** Compares names ignoring case, emoji, spacing and punctuation, so "groceries" matches "Groceries 🛒". */
+function plainKey_(v) { return String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ''); }
+
+/**
+ * For each person with an allowance: what they have spent this month and what is left. What counts is that person's own entries that are
+ * not Savings, not in a fixed-cost category and not in their "not counted" categories (Settings U).
+ */
+function personalAllowances_(rows, ym, cfg) {
+  return (cfg.allowances || []).map(function (a) {
+    const skip = a.excluded.map(plainKey_), who = plainKey_(a.person);
+    let spent = 0;
+    rows.forEach(function (r) {
+      if (r.ds.slice(0, 7) !== ym || plainKey_(r.person) !== who || r.type === 'Savings' || cfg.fixed.indexOf(r.cat) !== -1 || skip.indexOf(plainKey_(r.cat)) !== -1) return;
+      spent += r.amt;
+    });
+    spent = Math.round(spent);
+    return { person: a.person, allowance: a.amount, spent: spent, left: a.amount - spent, pct: Math.round(spent / a.amount * 100), excluded: a.excluded };
+  });
+}
+
+/** When "show everyone's entries" is off (Settings B5 = No), each phone only receives its own person's allowance figures. */
+function scopeAllowances_(res, p) {
+  try {
+    if (!res || !p.__auth) return res;
+    const hasB = res.budget && res.budget.allowances && res.budget.allowances.length, hasA = res.allowances && res.allowances.length;
+    if (!hasB && !hasA) return res;
+    if (getConfig_().householdHistory) return res;
+    const mine = function (list) { return list.filter(function (a) { return plainKey_(a.person) === plainKey_(p.__auth.person); }); };
+    if (hasB) res.budget.allowances = mine(res.budget.allowances);
+    if (hasA) res.allowances = mine(res.allowances);
+  } catch (e) { /* leaves the response as it is */ }
+  return res;
+}
+
+/** Everyone's entries, newest first, read-only (Settings B5 can switch this off). offset and limit page through them; person filters. */
+function householdHistory_(p, auth) {
+  const cfg = getConfig_();
+  if (!cfg.householdHistory) return { ok: false, error: 'Household history is off' };
+  const ex = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = ex.getLastRow();
+  let list = [];
+  if (last > 1) {
+    ex.getRange(2, 1, last - 1, 12).getValues().forEach(function (r) {
+      if (!(r[0] instanceof Date)) return;
+      list.push({ date: dayStr_(r[0]), time: timeStr_(r[2]), person: String(r[8] || ''), category: String(r[3] || ''), amount: Number(r[4]) || 0, payment: String(r[5] || ''),
+                  remarks: String(r[6] || ''), type: String(r[10] || ''), deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit',
+                  mine: plainKey_(r[8]) === plainKey_(auth.person) });
+    });
+  }
+  const people = [], seen = {};
+  list.forEach(function (e) { const k = plainKey_(e.person); if (e.person && !seen[k]) { seen[k] = true; people.push(e.person); } });
+  people.sort();
+  const want = plainKey_(p.person);
+  if (want) list = list.filter(function (e) { return plainKey_(e.person) === want; });
+  list.sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); });
+  const offset = Math.max(0, parseInt(p.offset, 10) || 0), limit = Math.min(60, Math.max(1, parseInt(p.limit, 10) || 30));
+  return { ok: true, entries: list.slice(offset, offset + limit), total: list.length, offset: offset, hasMore: offset + limit < list.length, people: people };
+}
+
 /** The payment modes in Settings J (mode) and K (group), as groups in the order they first appear. A mode with no group goes under "Other". */
 function readPaymentGroups_(st) {
   const rows = st.getRange('J2:K40').getValues();
@@ -1901,6 +1992,8 @@ function getConfig_() {
     limits: (function () { const o = {}; catRows.forEach(function (r) { if (Number(r[3]) > 0) o[String(r[0])] = Number(r[3]); }); return o; })(),
     types: types,
     fixed: catRows.filter(function (r) { return String(r[2]).trim().toLowerCase() === 'yes'; }).map(function (r) { return String(r[0]); }),
+    householdHistory: String(st.getRange('B5').getValue()).trim().toLowerCase() !== 'no',   // Settings B5: show everyone's entries in the app
+    allowances: readAllowances_(st),
     payments: groupedPayments.flatMap(function (g) { return g.modes.map(function (m) { return m.name; }); }),   // names, in group order
     paymentGroups: groupedPayments,                                                                              // [{ group, modes: [{ name, note }] }]
     people: st.getRange('H2:I20').getValues()

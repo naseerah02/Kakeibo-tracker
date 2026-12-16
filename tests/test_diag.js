@@ -2,13 +2,13 @@
 const {JSDOM}=require('jsdom'); const fs=require('fs'), path=require('path'); const FDB=require('fake-indexeddb'); const {webcrypto}=require('crypto');
 const ROOT=process.env.TRACKER_DIR||path.join(__dirname,'..'); const dir=path.join(ROOT,'offline-app')+path.sep;
 const core=fs.readFileSync(dir+'core.js','utf8'), appjs=fs.readFileSync(dir+'app.js','utf8'), i18n=fs.readFileSync(dir+'i18n.js','utf8'), indexHtml=fs.readFileSync(dir+'index.html','utf8');
-const html=indexHtml.replace('<script src="i18n.js"></script>','<script>'+i18n+'</script>').replace('<script src="core.js"></script>','<script>'+core+'</script>').replace('<script src="app.js"></script>','<script>'+appjs+'</script>');
+const html=indexHtml.replace('<script src="voice.js"></script>','<script>'+fs.readFileSync(dir+'voice.js','utf8')+'</script>').replace('<script src="i18n.js"></script>','<script>'+i18n+'</script>').replace('<script src="core.js"></script>','<script>'+core+'</script>').replace('<script src="app.js"></script>','<script>'+appjs+'</script>');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,ms=3000){const t=Date.now();while(Date.now()-t<ms){try{if(await fn())return true;}catch(e){}await sleep(25);}return false;}
 const API='https://script.google.com/macros/s/AKX/exec';
 const allTriggers={runRecurring:true,checkFundReminders:true,sendWeeklySummary:true,sendMonthlySummary:true,runBackup:true};
-const S={offline:false,tokens:new Set(),n:0,saveErr:null,ping:{mode:'ok',version:'2.12'},health:null};
-const okHealth=()=>({ok:true,version:'2.12',now:new Date().toISOString(),tz:'Asia/Karachi',triggers:Object.assign({},allTriggers),emailQuota:90,lastBackup:{at:new Date().toISOString(),ok:true,name:'Expense Tracker backup x',kept:3},missingTabs:[],expenseRows:10});
+const S={offline:false,tokens:new Set(),n:0,saveErr:null,ping:{mode:'ok',version:'2.14'},health:null};
+const okHealth=()=>({ok:true,version:'2.14',now:new Date().toISOString(),tz:'Asia/Karachi',triggers:Object.assign({},allTriggers),emailQuota:90,lastBackup:{at:new Date().toISOString(),ok:true,name:'Expense Tracker backup x',kept:3},missingTabs:[],expenseRows:10,payments:{entriesNotInList:0,modes:[]}});
 function server(b){
   if(b.action==='otp_request') return {ok:true};
   if(b.action==='otp_verify'){ if(b.code==='123456'){const t='TOKEN-'+(++S.n)+'-'.padEnd(30,'x'); S.tokens.add(t); return {ok:true,token:t,person:'Ali'};} return {ok:false,error:'bad'}; }
@@ -67,12 +67,12 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   // ---- a good link, signed in
   dom=mkDom('https://app.example/expenses/?api='+encodeURIComponent(API)+'&person=Ali',idb); w=dom.window; d=w.document; $=id=>d.getElementById(id);
   await until(()=>shown()==='activate'); await open();
-  ok(row('Your link').s==='ok'&&row('Internet').s==='ok'&&row('Google script').s==='ok'&&row('Google script').x==='The script answered (version 2.12).'&&row('Script version').s==='ok'&&row('Sign-in').s==='warn'&&row('Sign-in').x==='This phone is not signed in yet.','before signing in: link, internet, script and version are fine; sign-in is a warning');
+  ok(row('Your link').s==='ok'&&row('Internet').s==='ok'&&row('Google script').s==='ok'&&row('Google script').x==='The script answered (version 2.14).'&&row('Script version').s==='ok'&&row('Sign-in').s==='warn'&&row('Sign-in').x==='This phone is not signed in yet.','before signing in: link, internet, script and version are fine; sign-in is a warning');
   $('diagBack').click(); $('otpSend').click(); await until(()=>!$('otpBox').hidden); $('otpCode').value='123456'; $('otpVerify').click(); await until(()=>shown()==='pinSet');
   $('pin1').value='4821'; $('pin2').value='4821'; $('pinSave').click(); await until(()=>shown()==='main');
   ok(!!$('diagLink')&&!$('diagLink').hidden,'the link is there on the main screen too');
   await open(); const all=rows();
-  ok(all.every(r=>r.s==='ok')&&all.length===11&&$('diagSummary').textContent==='Everything looks fine.','everything healthy: all 11 steps pass ('+all.map(r=>r.t).join(', ')+')');
+  ok(all.every(r=>r.s==='ok')&&all.length===12&&$('diagSummary').textContent==='Everything looks fine.','everything healthy: all 12 steps pass ('+all.map(r=>r.t).join(', ')+')');
   ok(row('Sign-in').x==='Signed in as Ali.'&&row('Scheduled jobs').x==='The daily, weekly and monthly jobs are installed.'&&row('Backup').x==='Last backup today.'&&row('Email').x==='90 emails can still be sent today.'&&row('Nothing is waiting to sync.')===undefined&&row('Waiting entries').x==='Nothing is waiting to sync.','the details: signed in, jobs, last backup, email left, queue');
 
   // ---- each failure explained
@@ -81,9 +81,9 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   S.ping={mode:'abort'}; await run(); ok(row('Google script').x==='The script did not answer in time. Try again in a minute.','no answer in time');
   S.ping={mode:'ok',version:''}; await run(); ok(row('Script version').s==='bad'&&row('Script version').x.includes('older than this app (version unknown)')&&row('Script version').x.includes('Paste the latest Code.gs'),'a script with no version is too old: says what to do');
   S.ping={mode:'ok',version:'2.8'}; await run(); ok(row('Script version').x.includes('(version 2.8)'),'an older version number is named');
-  S.ping={mode:'ok',version:'2.13'}; await run(); ok(row('Script version').s==='ok','2.13 counts as newer than 2.12 (numbers, not text)');
-  S.ping={mode:'ok',version:'2.9'}; await run(); ok(row('Script version').s==='bad'&&row('Script version').x.includes('(version 2.9)'),'2.9 is older than 2.12 even though 9 is more than 1 as text');
-  S.ping={mode:'ok',version:'2.12'};
+  S.ping={mode:'ok',version:'2.15'}; await run(); ok(row('Script version').s==='ok','2.15 counts as newer than 2.14 (numbers, not text)');
+  S.ping={mode:'ok',version:'2.9'}; await run(); ok(row('Script version').s==='bad'&&row('Script version').x.includes('(version 2.9)'),'2.9 is older than 2.14 even though 9 is more than 1 as text');
+  S.ping={mode:'ok',version:'2.14'};
   S.health=()=>({ok:false,error:'Unknown action'}); await run(); ok(row('Sign-in').s==='bad'&&row('Sign-in').x.includes('older than this app'),'a deployment that does not know the health check is an old version');
   S.health=()=>({ok:false,error:'Not authorised'}); await run(); ok(row('Sign-in').s==='bad'&&row('Sign-in').x.includes('not signed in, or it was removed'),'a phone the script no longer accepts');
   S.health=()=>({ok:false,error:'Locked'}); await run(); ok(row('Sign-in').s==='bad','another error from the script is shown as a problem');
@@ -95,6 +95,9 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   S.health=()=>Object.assign(okHealth(),{lastBackup:{at:new Date(Date.now()-3*864e5).toISOString(),ok:true,name:'x'}}); await run(); ok(row('Backup').s==='ok'&&row('Backup').x==='Last backup 3 days ago.','a recent one is fine ("3 days ago")');
   S.health=()=>Object.assign(okHealth(),{emailQuota:5}); await run(); ok(row('Email').s==='warn'&&row('Email').x==='Only 5 emails can still be sent today.','few emails left');
   S.health=()=>Object.assign(okHealth(),{missingTabs:['Funds','Audit']}); await run(); ok(row('Sheet tabs').s==='bad'&&row('Sheet tabs').x==='Missing tabs: Funds, Audit. Run setup() in Apps Script.','missing sheet tabs');
+  S.health=()=>Object.assign(okHealth(),{payments:{entriesNotInList:9,modes:['Cash','Easypaisa']}}); await run();
+  ok(row('Payment modes').s==='warn'&&row('Payment modes').x==='9 entries use a payment mode that is not in your list (Cash, Easypaisa), so the reports cannot group them. In the sheet use Expense Tracker > Fix older payment names.'&&$('diagSummary').textContent==='It works, but look at the items marked with !.','payment names that are not in the list are a warning that names them and says which menu item fixes it');
+  S.health=()=>{const h=okHealth(); delete h.payments; return h;}; await run(); ok(row('Payment modes')===undefined&&rows().length===11,'a script that is not new enough to send the count: no line, nothing broken');
   S.health=null;
   // entries waiting, and entries that failed
   S.offline=true; $('diagBack').click(); $('amount').value='10'; $('save').click(); await sleep(300); await open(); 
@@ -107,7 +110,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   $('diagCopy').click(); await sleep(60);
   ok(!$('diagText').hidden&&$('diagText').value.startsWith('Expense tracker connection report')&&$('diagMsg').textContent==='Press and hold the text below to copy it.','without clipboard access the report is shown in a box to copy');
   const rep=$('diagText').value;
-  ok(rep.includes('[OK] Google script: The script answered (version 2.12).')&&rep.includes('[PROBLEM] Waiting entries')&&rep.includes('App 2.12'),'the report lists every step with OK / PROBLEM / CHECK');
+  ok(rep.includes('[OK] Google script: The script answered (version 2.14).')&&rep.includes('[PROBLEM] Waiting entries')&&rep.includes('App 2.14'),'the report lists every step with OK / PROBLEM / CHECK');
   ok(!rep.includes('AKX')&&rep.includes('/macros/s/...id.../exec')&&!rep.includes('TOKEN'),'the script id and the sign-in key are not in the report');
   w.close();
   const clip={}; dom=mkDom('https://app.example/expenses/',idb,{clipboard:clip}); w=dom.window; d=w.document; $=id=>d.getElementById(id);
