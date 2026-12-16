@@ -37,6 +37,7 @@ global.Utilities={formatDate:(d,tz,f)=>{const p=n=>String(n).padStart(2,'0');ret
   parseDate:s=>new Date(s+'T00:00:00Z'),getUuid:()=>crypto.randomUUID(),computeDigest:(a,s)=>Array.from(crypto.createHash('sha256').update(s,'utf8').digest()).map(b=>b>127?b-256:b),DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1}};
 global.ContentService={createTextOutput:t=>({setMimeType(){return this;},getContent:()=>t}),MimeType:{JSON:1}};
 global.CacheService={getScriptCache:()=>({get:()=>null,put(){},remove(){}})}; global.Logger={log(){}};
+global.ScriptApp={getProjectTriggers:()=>[]}; global.MailApp={getRemainingDailyQuota:()=>90,sendEmail(){}}; global.PropertiesService={getScriptProperties:()=>({getProperty:()=>null,setProperty(){}})};
 const RD=Date; let clock=Date.UTC(2026,5,15,10,0,0);
 global.Date=class extends RD{constructor(...a){if(a.length)super(...a);else super(clock);}static now(){return clock;} static [Symbol.hasInstance](x){return x instanceof RD;}};
 (0,eval)(src.replace(/^const /gm,'var '));
@@ -98,15 +99,55 @@ ok(grp['Cash & Over-the-Counter']===1000+2000+300+100&&grp['Mobile Wallets & EMI
 ok(y.payGroups.reduce((s,g)=>s+g.amount,0)===y.totals.spent&&y.payments.reduce((s,p)=>s+p.amount,0)===y.totals.spent,'both the groups and the modes add up to the year\'s spending');
 ok(y.payGroups[0].amount>=y.payGroups[y.payGroups.length-1].amount,'groups are ranked, biggest first');
 
-// ---- the Dashboard
-{ const recd=[], titles=[]; const chain=new Proxy({},{get:(t,p)=>p==='getValue'?()=>'':p==='getLastRow'?()=>0:p==='getCharts'?()=>[]:p==='setOption'?((k,v)=>{if(k==='title')titles.push(v);return chain;}):p==='setFormulas'?(f=>{f.forEach(r=>Array.isArray(r)&&r.forEach(x=>typeof x==='string'&&recd.push(x)));return chain;}):p==='setValues'?(v=>{v.forEach(r=>r.forEach(x=>typeof x==='string'&&recd.push('VALUE:'+x)));return chain;}):()=>chain});
-  const rs=new Proxy({},{get:(t,p)=>p==='getLastRow'?()=>0:p==='getCharts'?()=>[]:p==='getRange'?()=>chain:()=>chain});
+// ---- the Dashboard (an address-aware recorder, so we can tell a text label from a formula)
+function recordBuild(fn){
+  const calls=[], titles=[];
+  const mk=(addr)=>{ const px=new Proxy({},{get:(t,p)=>p==='getValue'?()=>'':p==='getLastRow'?()=>0:p==='getValues'?()=>[[]]:(...a)=>{ calls.push({addr,method:String(p),args:a}); return px; }}); return px; };
+  const chain=new Proxy({},{get:(t,p)=>p==='setOption'?((k,v)=>{if(k==='title')titles.push(v);return chain;}):()=>chain});
+  const rs=new Proxy({},{get:(t,p)=>p==='getLastRow'?()=>0:p==='getCharts'?()=>[]:p==='getRange'?((...a)=>mk(a.join(','))):()=>chain});
   const anyP=new Proxy(function(){},{get:()=>anyP,apply:()=>anyP}); global.Charts=anyP;
-  const keepSA=global.SpreadsheetApp; global.SpreadsheetApp={getActiveSpreadsheet:()=>({getSheetByName:n=>n==='Settings'?sheets.Settings:rs,insertSheet:()=>rs,getSpreadsheetTimeZone:()=>'UTC',getId:()=>'x'}),flush(){},newDataValidation:()=>chain,newConditionalFormatRule:()=>chain,newChart:()=>chain,getUi:()=>chain,newFilterCriteria:()=>chain};
-  let built=true; try{ buildDashboard(); }catch(e){ built=false; console.log('   (buildDashboard: '+e.message+')'); } global.SpreadsheetApp=keepSA;
-  const grpF=recd.filter(f=>/UNIQUE\(FILTER\(Settings!\$K\$2:\$K\$40/.test(f)), valF=recd.filter(f=>/SUMPRODUCT\(\(Settings!\$K\$2:\$K\$40=G2\d\)/.test(f)), otherF=recd.find(f=>/-SUM\(H21:H27\)/.test(f));
-  ok(built&&recd.includes('VALUE:Payment group')&&grpF.length===7&&valF.length===7,'the Dashboard builds a "Payment group" table with seven group rows and a value formula for each ('+grpF.length+', '+valF.length+')');
-  ok(otherF&&/^=SUMIFS\(/.test(otherF)&&recd.includes('Other (no group)'),'the last row is "Other (no group)": the month\'s total minus the seven groups');
-  ok(valF.every(f=>(f.match(/\(/g)||[]).length===(f.match(/\)/g)||[]).length)&&valF.every(f=>/Settings!\$J\$2:\$J\$40<>""/.test(f)&&/SUMIFS\(/.test(f)),'each group formula is well formed and ignores empty mode rows');
-  ok(titles.includes('Spending by payment group')&&!titles.includes('Spending by payment mode'),'the chart is titled "Spending by payment group"'); }
+  const keep=global.SpreadsheetApp; global.SpreadsheetApp={getActiveSpreadsheet:()=>({getSheetByName:n=>n==='Settings'?sheets.Settings:rs,insertSheet:()=>rs,getSpreadsheetTimeZone:()=>'UTC',getId:()=>'x'}),flush(){},newDataValidation:()=>chain,newConditionalFormatRule:()=>chain,newChart:()=>chain,getUi:()=>chain,newFilterCriteria:()=>chain};
+  let error=null; try{ fn(); }catch(e){ error=e.message; } global.SpreadsheetApp=keep;
+  return {calls,titles,error};
+}
+const dash=recordBuild(()=>buildDashboard()), fund=recordBuild(()=>buildFundsSheet_(global.SpreadsheetApp.getActiveSpreadsheet()));
+ok(dash.error===null&&fund.error===null,'the Dashboard and the Funds tab build without an error ('+(dash.error||fund.error||'ok')+')');
+// the guard for the whole class of mistake: text sent through setFormulas is read as a formula and shows #ERROR!
+const badText=[]; for(const rec of [dash,fund]) rec.calls.forEach(c=>{ if(c.method==='setFormulas') c.args[0].flat().forEach(x=>{ if(typeof x==='string'&&x!==''&&!x.startsWith('=')) badText.push(c.addr+': '+x); }); if(c.method==='setFormula'&&typeof c.args[0]==='string'&&!c.args[0].startsWith('=')) badText.push(c.addr+': '+c.args[0]); });
+ok(badText.length===0,'nothing that is not a formula is sent through setFormulas or setFormula (that is what showed #ERROR! in the last row)'+(badText.length?' - '+badText.slice(0,3).join(' / '):''));
+const at=(addr,method)=>dash.calls.filter(c=>c.addr===addr&&c.method===method);
+ok(at('G20:H20','setValues').length===1&&at('G20:H20','setValues')[0].args[0][0][0]==='Payment group','the table has a "Payment group" heading');
+const groupRows=at('21,7,7,2','setFormulas')[0]; ok(groupRows&&groupRows.args[0].length===7&&groupRows.args[0].every(r=>/UNIQUE\(FILTER\(Settings!\$K\$2:\$K\$40/.test(r[0])&&/SUMPRODUCT\(\(Settings!\$K\$2:\$K\$40=G2\d\)/.test(r[1])&&(r[1].match(/\(/g)||[]).length===(r[1].match(/\)/g)||[]).length),'seven group rows, each a group name and a well formed total');
+ok(at('G28','setValue').length===1&&at('G28','setValue')[0].args[0]==='Other (no group, or not in the list)','the last row\'s label is plain text, written as a value');
+ok(at('H28','setFormula').length===1&&/^=SUMIFS\(/.test(at('H28','setFormula')[0].args[0])&&/-SUM\(H21:H27\)/.test(at('H28','setFormula')[0].args[0]),'and its amount is the month\'s total minus the seven group rows');
+const note=at('G29','setFormula')[0]; ok(note&&/Not in your payment list: /.test(note.args[0])&&/ISNA\(MATCH\(/.test(note.args[0])&&/Fix older payment names/.test(note.args[0])&&(note.args[0].match(/\(/g)||[]).length===(note.args[0].match(/\)/g)||[]).length&&at('G29:H30','merge').length===1,'under the table a note names the payment modes that are not in the list and says which menu item fixes them');
+ok(dash.titles.includes('Spending by payment group')&&!dash.titles.includes('Spending by payment mode'),'the chart is titled "Spending by payment group"');
+
+// ---- older payment names that are not in the list
+Object.keys(sheets.Settings.notes).forEach(k=>delete sheets.Settings.notes[k]);
+for(let r=2;r<=40;r++){ settings[r-1]=settings[r-1]||pad([],17); settings[r-1][9]=''; settings[r-1][10]=''; }
+DEFAULT_PAYMENT_GROUPS.forEach((x,i)=>{ while(settings.length<2+i+1) settings.push(pad([],17)); settings[1+i][9]=x[1]; settings[1+i][10]=x[0]; });
+sheets.Expenses.grid.length=1; const EE=(pay,amt=100)=>sheets.Expenses.grid.push([U(2026,5,3),'M',0.5,'Groceries 🛒',amt,pay,'', 'Android','Ali','id'+Math.random(),'Needs']);
+['Cash','Cash','Cash','cash','Easypaisa','Easypaisa','Bank Transfer','Mystery mode','Mystery mode','IBFT','','Physical Cash (PKR)'].forEach(x=>EE(x));
+sheets.Recurring.grid.length=1; sheets.Recurring.grid.push(['Phone',900,'Groceries 🛒','JazzCash']);
+let u=unlistedPayments_();
+ok(u.map(x=>x.name+':'+x.entries+'/'+x.recurring).join(' ')==='Cash:4/0 Easypaisa:2/0 Mystery mode:2/0 Bank Transfer:1/0 JazzCash:0/1','payment names used by entries or recurring rows but not in the list, with their counts, biggest first ('+u.map(x=>x.name+':'+x.entries+'/'+x.recurring).join(' ')+')');
+ok(u.every(x=>x.name!=='IBFT'&&x.name!=='Physical Cash (PKR)'),'names that are in the list, and blank ones, are not reported');
+let hp=post({action:'health',token:TOKEN}).payments; ok(hp.entriesNotInList===9&&hp.modes.join()==='Cash,Easypaisa,Mystery mode,Bank Transfer,JazzCash','the health check counts them (9 entries) and names up to five');
+let fx=olderPaymentFixes_(false);
+ok(fx.fixes.map(f=>f.from+'>'+f.to).join(' | ')==='Cash>Physical Cash (PKR) | Easypaisa>Telecom Wallets | Bank Transfer>IBFT | JazzCash>Telecom Wallets'&&fx.left.map(x=>x.name).join()==='Mystery mode','the likely meaning of each older name: Cash, Easypaisa, Bank Transfer and JazzCash are matched; "Mystery mode" is left ('+fx.fixes.map(f=>f.from+'>'+f.to).join(' | ')+')');
+ok(sheets.Expenses.grid.filter(r=>r[5]==='Cash').length===3&&sheets.Recurring.grid[1][3]==='JazzCash','just looking changes nothing');
+// the menu item
+alerts.length=0; script.answers=['NO']; fixOlderPaymentNames();
+ok(/"Cash" becomes "Physical Cash \(PKR\)" \(4 entries\)/.test(alerts[0][1])&&/"JazzCash" becomes "Telecom Wallets" \(0 entries, 1 recurring\)/.test(alerts[0][1])&&/Left as they are/.test(alerts[0][1])&&/"Mystery mode" \(2 entries\)/.test(alerts[0][1])&&/Back up now/.test(alerts[0][1]),'the menu item lists exactly what would change, what it leaves, and suggests a backup first');
+ok(sheets.Expenses.grid.filter(r=>r[5]==='Cash').length===3,'answering No changes nothing');
+alerts.length=0; script.answers=['YES']; fixOlderPaymentNames();
+ok(sheets.Expenses.grid.filter(r=>/^cash$/i.test(r[5])).length===0&&sheets.Expenses.grid.filter(r=>r[5]==='Physical Cash (PKR)').length===5&&sheets.Expenses.grid.filter(r=>r[5]==='Telecom Wallets').length===2&&sheets.Expenses.grid.filter(r=>r[5]==='IBFT').length===2&&sheets.Recurring.grid[1][3]==='Telecom Wallets','answering Yes changes the entries and the recurring row (Cash in both spellings, Easypaisa, Bank Transfer, JazzCash)');
+ok(alerts.slice(-1)[0][0]==='Payment names fixed'&&/4 older names changed/.test(alerts.slice(-1)[0][1]),'and says how many names were changed');
+u=unlistedPayments_(); ok(u.length===1&&u[0].name==='Mystery mode'&&post({action:'health',token:TOKEN}).payments.entriesNotInList===2,'only the name it could not match is left, and the health check now counts 2');
+alerts.length=0; fixOlderPaymentNames(); ok(/could not tell which mode they mean/.test(alerts[0][1])&&/"Mystery mode"/.test(alerts[0][1])&&/Merge an older payment mode/.test(alerts[0][1]),'with nothing it can match it says so, and points to Merge and to the list');
+sheets.Expenses.grid.length=1; alerts.length=0; fixOlderPaymentNames(); ok(/nothing to fix/.test(alerts[0][1]),'with nothing wrong it says there is nothing to fix');
+// a guess is only used if the mode is in the user's list
+EE('Bank Transfer'); const ibftRow=settings.findIndex(r=>r[9]==='IBFT'); settings[ibftRow][9]=''; settings[ibftRow][10]='';
+fx=olderPaymentFixes_(false); ok(fx.fixes.length===0&&fx.left.map(x=>x.name).join()==='Bank Transfer','"Bank Transfer" is not guessed as IBFT when IBFT is not in the list: it is left for you');
 console.log('\n'+results.filter(Boolean).length+'/'+results.length+' checks passed');

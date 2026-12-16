@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.13)
+# Kakeibo Family Expense Tracker (Android, v2.14)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -26,17 +26,19 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 13. [Reflection and the summary emails](#reflection-and-the-summary-emails)
 14. [Urdu language](#urdu-language)
 15. [Backups](#backups)
-16. [Zakat calculator](#zakat-calculator)
-17. [Payment mode groups](#payment-mode-groups)
-18. [Check connection](#check-connection)
-19. [Offline behaviour](#offline-behaviour)
-20. [Customising](#customising)
-21. [Updating](#updating)
-22. [Troubleshooting](#troubleshooting)
-23. [Limits and known limitations](#limits-and-known-limitations)
-24. [API reference](#api-reference)
-25. [Testing checklist](#testing-checklist)
-26. [Automated tests](#automated-tests)
+16. [Personal allowances](#personal-allowances)
+17. [Voice entry](#voice-entry)
+18. [Zakat calculator](#zakat-calculator)
+19. [Payment mode groups](#payment-mode-groups)
+20. [Check connection](#check-connection)
+21. [Offline behaviour](#offline-behaviour)
+22. [Customising](#customising)
+23. [Updating](#updating)
+24. [Troubleshooting](#troubleshooting)
+25. [Limits and known limitations](#limits-and-known-limitations)
+26. [API reference](#api-reference)
+27. [Testing checklist](#testing-checklist)
+28. [Automated tests](#automated-tests)
 
 ---
 
@@ -56,7 +58,10 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Connection check** | A **Check connection** link on every screen tests each step between the phone and your script, says exactly what to fix, and makes a report you can paste into a message. |
 | **Payment mode groups** | Payment modes sit in groups (Cash & Over-the-Counter, Cards, Bank Transfers & Rails, Mobile Wallets & EMIs, Billing & E-Commerce, International & Remittances). The app's box shows the groups, with what each mode is used for under it. The sheet, the Dashboard and the year report use the groups too. |
 | **Zakat calculator** | In the Funds tab: works out Zakat from your gold, silver, cash, business, investments, debts and chosen funds against the nisab, takes off what you have already paid, keeps a record each year, and can set the Zakat fund's target to what is still to pay. A calculator, not a fatwa. |
-| **Automated tests** | A `tests` folder with 439 checks you can run on your computer before you change or upload anything. |
+| **Household history** | History has **Mine** and **Everyone**: everyone's latest entries, read-only, grouped by day, with a filter for each person. Can be switched off in the sheet. |
+| **Personal allowances** | A monthly allowance (pocket money) for each person you choose, with a banner, a preview and a report. |
+| **Voice entry** | A microphone button on the form: say "450 groceries easypaisa" and it fills the amount, category and payment mode for you to check and save. English and Urdu. |
+| **Automated tests** | A `tests` folder with 563 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -106,6 +111,7 @@ offline-app/
   index.html               The Android app page
   app.js                   App logic: sign-in, PIN and fingerprint, Add / History / Reports / Funds / Reflect, connection check
   i18n.js                  All the app's text in English and Urdu, and the language switch
+  voice.js                 Voice entry: turns what was said into amount, category, payment mode, date and remarks
   core.js                  Phone storage and syncing, shared with the service worker
   sw.js                    Service worker: offline support + background sync
   manifest.webmanifest     Makes the app installable (with home-screen shortcuts)
@@ -114,7 +120,7 @@ README.md                  This file
 tests/                     Automated checks (run on your computer, never uploaded to GitHub)
 ```
 
-`offline-app.zip` contains the eight files inside `offline-app/`. `tests.zip` contains the `tests` folder (see [Automated tests](#automated-tests)).
+`offline-app.zip` contains the nine files inside `offline-app/`. `tests.zip` contains the `tests` folder (see [Automated tests](#automated-tests)).
 
 ### What the sheet contains
 
@@ -168,14 +174,14 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.13"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.14"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
 ### Part 4. Host the app on GitHub Pages
 
 1. On **github.com** click **+ > New repository**. Name it (for example `kakeibo-tracker`), choose **Public**, and create it.
-2. Unzip `offline-app.zip`. In the empty repository click **uploading an existing file** and drag in the **eight files** themselves (not the zip and not a folder): `index.html`, `app.js`, `i18n.js`, `core.js`, `sw.js`, `manifest.webmanifest`, `icon-192.png`, `icon-512.png`. Click **Commit changes**. `index.html` must be at the top level.
+2. Unzip `offline-app.zip`. In the empty repository click **uploading an existing file** and drag in the **nine files** themselves (not the zip and not a folder): `index.html`, `app.js`, `i18n.js`, `voice.js`, `core.js`, `sw.js`, `manifest.webmanifest`, `icon-192.png`, `icon-512.png`. Click **Commit changes**. `index.html` must be at the top level.
 3. Open **Settings > Pages**. Under "Build and deployment" choose **Deploy from a branch**, branch **main**, folder **/(root)**, and click **Save**.
 4. After a minute or two the page shows your address, such as `https://yourname.github.io/kakeibo-tracker/`. Open it: you should see the "First-time setup" screen.
 
@@ -211,7 +217,7 @@ The repository holds only code. It has no keys and no data.
 1. Paste the new `Code.gs`, save, and run **setup** (it is safe to re-run). It adds the new tabs and an Email column for people, and replaces the old secret key row with the summary-email row.
 2. Enter each person's email in `Settings` column I, and the summary email in B2.
 3. **Deploy > Manage deployments > pencil > New version > Deploy**, then run **installTriggers**.
-4. Upload the eight new app files to GitHub, replacing the old ones.
+4. Upload the nine new app files to GitHub, replacing the old ones.
 5. On each phone open the app: it asks for an email code and a PIN. Entries that were waiting are kept and sent after signing in.
 6. The old secret key no longer exists, so old links with `key=...` are harmless: the app ignores it.
 
@@ -244,7 +250,7 @@ The repository holds only code. It has no keys and no data.
 
 1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). It adds the **Monthly limit** column (`Settings` column G) and the Limit column on the Dashboard.
 2. **Deploy > Manage deployments > pencil > New version > Deploy.**
-3. Upload all eight app files to GitHub, replacing the old ones. There is a **new file, `i18n.js`**: the app will not start without it.
+3. Upload all the app files to GitHub, replacing the old ones. There is a **new file, `i18n.js`**: the app will not start without it.
 4. Open the app online on each phone. To use the fingerprint, unlock the app and tap **Turn on fingerprint** at the bottom. For Urdu, tap **اردو** at the bottom.
 
 ### From version 2.4 to 2.5
@@ -318,6 +324,14 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 4. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
 5. Open the app online and tap **Check connection**: the script version should show 2.13.
 
+### From version 2.13 to 2.14
+
+1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). It adds the allowance columns in `Settings` (S to U) and the switch for everyone's entries (`Settings!A5:B5`, **Yes**). Your other settings are not touched.
+2. **Deploy > Manage deployments > pencil > New version > Deploy.**
+3. Upload the **nine** app files to GitHub, replacing the old ones. There is a **new file, `voice.js`**: without it the microphone button is simply not shown, but upload it with the rest.
+4. Open the app online on each phone. History now has **Mine** and **Everyone**. Tap **Check connection**: the script version should show 2.14.
+5. To use allowances, fill in `Settings` columns S to U. Voice entry needs no setup; Chrome asks for the microphone the first time.
+
 ---
 
 ## Daily use
@@ -334,13 +348,22 @@ The app starts with your **last category and payment mode** selected. The paymen
 
 **Favourites:** fill in the form (for example "Tea", Food & Dining, Cash, 50), tap **Save as favourite** and name it. It appears as a chip at the top of the Add tab. Tapping the chip fills the form, so you only confirm and save. Delete favourites under **Manage favourites** at the bottom. Favourites are stored on that phone only.
 
-### History: edit and delete
+### History: your entries, and everyone's
 
-The **History** tab lists your latest entries (up to 40), including ones still waiting to sync.
+The **History** tab has two views, **Mine** and **Everyone**. The choice only appears when everyone's entries are switched on in the sheet (see below).
+
+**Mine: edit and delete.** The tab lists your latest entries (up to 40), including ones still waiting to sync.
 
 - **Edit** loads the entry into the form. Change anything and tap **Save changes**.
 - **Delete** removes it after a confirmation.
 - Changing or deleting an entry that is **already in the sheet needs internet**. Entries still waiting on the phone can be edited or deleted offline.
+
+**Everyone: the household's entries.** Everyone's latest entries from the sheet, newest first, grouped under a heading for each day. Each row shows the amount, who made it (**You** for your own), the category, the time, the payment mode, the remarks, and a **Deposit** tag for deposits to a fund.
+
+- It is **read-only**: there is no Edit or Delete. Only the person who made an entry can change it, from their own **Mine** view.
+- The **All people** box filters to one person. **Show more** loads the next 30.
+- The latest page you looked at is kept on the phone, so it still shows offline, marked "Last loaded numbers".
+- **Privacy:** everyone with a phone signed in can read everyone's entries, including remarks. To switch it off, set `Settings!B5` to **No**. The choice disappears from the app, and each phone then only receives its own allowance figures too.
 - You can only change your own entries. Every edit and delete is recorded in the `Audit` tab.
 - Deposits to a fund (including the monthly collection from the Recurring tab) are tagged **Deposit**.
 - Rows without an ID (typed into the sheet by hand, or saved before version 2) do not appear. Correct those in the sheet.
@@ -777,6 +800,62 @@ Every **Sunday at about 2 am** the script makes a complete copy of your whole sh
 
 ---
 
+## Personal allowances
+
+A personal allowance is a monthly amount for one person's own spending, such as pocket money for a child or a personal budget for a spouse. It is separate from the household budget and does not change it: the person's entries still count there as usual.
+
+**Setting one up.** In `Settings`, columns **S to U**:
+
+| Column | What to write |
+|---|---|
+| **S** Person | The person's name, as it appears in the people list (`Settings` columns H and I) |
+| **T** Monthly allowance (PKR) | The amount. Leave the row empty for no allowance |
+| **U** Not counted: categories | Optional. Categories that do **not** use up the allowance, separated by commas, for example `Groceries, Rent & Bills`. Case and emoji do not matter |
+
+**What counts.** The person's **own entries** in the calendar month, **except** Savings entries (investments and fund payments and deposits), fixed-cost categories (rent and the like), and the categories you list in column U. So if a child logs only their own spending, everything they log counts. If someone logs both household and personal spending, list the household categories in column U.
+
+**Where it shows**
+
+- **Add tab:** a line under the budget banner for **your own** allowance: "Your allowance: PKR 2,700 left of PKR 5,000 this month". It turns amber at your warning level and red when passed. Entries still waiting to sync are counted.
+- **While you type:** the preview adds "Allowance after this: PKR 2,200 left of PKR 5,000", or "Over your allowance by PKR 300", when the entry would count.
+- **After you save:** the confirmation includes what is left.
+- **Reports tab (month):** a **Personal allowances** section with a bar for each person.
+- **Emails:** the weekly and monthly summaries list each person's allowance, and flag anyone who is over.
+
+Everyone can see everyone's allowance figures unless `Settings!B5` is **No**; then each phone only sees its own. The allowances are not shown on the Dashboard tab.
+
+---
+
+## Voice entry
+
+Tap **Speak an entry** (the microphone) at the top of the Add form, say the expense, and the form is filled in for you. **It never saves by itself:** it shows "Heard: ..." and you check the fields, change anything, and tap Save as usual.
+
+**What you can say**
+
+| Say | It fills |
+|---|---|
+| "Spent 450 on groceries from Easypaisa" | Amount 450, the Groceries category, the Telecom Wallets payment mode |
+| "5k for school fees", "2 lakh rent", "1.5k snacks" | 5,000, 200,000, 1,500 |
+| "Twenty five thousand rupees", "twelve hundred" | 25,000, 1,200 |
+| "Yesterday 300 rickshaw", "day before yesterday 90 snacks" | The date as well |
+| "پانچ سو روپے راشن" (in Urdu), "paanch sau rupay" (Roman Urdu) | 500 |
+
+- **Amounts:** digits (also Urdu digits), English number words, Urdu number words up to 99 with sau, hazar, lakh and crore, `k`, `lakh` and `million`. A number next to "rupees" is chosen over others. Numbers followed by kg or pm are not taken as the amount if there is another.
+- **Category:** found by the words in its name ("groceries" finds Groceries), and by words **you have used before**: if your recent entries often say "petrol" under Transport, saying "petrol" picks Transport. A word is learned once you have used it twice for the same category.
+- **Payment mode:** found by words such as cash, easypaisa, jazzcash, ibft, raast, debit, credit, cash on delivery, matched to the mode in your list. "Card" alone is ambiguous, so nothing is chosen.
+- **Remarks:** what is left over, without filler words.
+- It fills only what it found and leaves the other fields as they were.
+
+**Language.** It listens in the app's language: English (Pakistan) normally, Urdu when the app is in Urdu. To speak the other language, switch the app language first.
+
+**What it needs.** An Android phone with Chrome (or the installed app) and an internet connection. The first time, Chrome asks for **microphone permission**: allow it. If you refused it, allow it for this app in Chrome's site settings. The button is not shown on a phone or browser that cannot do speech recognition.
+
+**About your voice.** The speech is turned into text by **the browser's own speech service, which on Chrome is Google's**: the audio is sent over the internet for that. This app never receives or stores the audio, only the text that comes back, and nothing is sent unless you tap the microphone. If you do not want that, do not use the button: typing works as before.
+
+**Limits.** Recognition is best effort and Urdu is less reliable than English: always read the fields before saving. It does not understand dates other than yesterday and the day before.
+
+---
+
 ## Zakat calculator
 
 In the app, open the **Funds** tab and choose **Zakat calculator** at the bottom of the box (or tap the button at the bottom of **All funds**). It works out how much Zakat is due from the figures you enter, using the rules below. It is **a calculator, not a fatwa**: what counts as zakatable, and which debts may be taken off, differs between schools, so every figure is yours to choose. Ask a scholar about anything you are unsure of.
@@ -953,7 +1032,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v17` becomes `v18`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v18` becomes `v19`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -991,7 +1070,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | A category limit shows nothing | The limit goes in `Settings` column G on that category's row, as a number above 0. The app picks it up the next time it is online. |
 | A limit looks too low | Only the calendar month counts, and entries of type Savings do not. Entries still waiting to sync are included in the app. |
 | The app shows English words in Urdu mode | Those words come from your sheet (category names and so on) or from the emails. The app's own text is all in `i18n.js`. If a word is missing there, the app shows the English for it. |
-| The app will not start after updating | The new file `i18n.js` was not uploaded to GitHub. Upload all eight files. |
+| The app will not start after updating | A new app file was not uploaded to GitHub (`i18n.js` since 2.4, `voice.js` since 2.14). Upload all nine files. |
 | The Funds tab says "Fund not found" | The fund was renamed or removed in `Settings` columns L to Q. Open the app online so it fetches the current list. |
 | The Funds tab shows "Connect to the internet" | You have not opened that fund online yet. Open it once with internet and it is kept. |
 | The totals are smaller than the lists on the Funds tab | Entries dated before the first month on the Plan tab are listed in grey and not counted: the opening balance already covers them. |
@@ -1020,6 +1099,14 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Saving the calculator says "Connect to the internet" | Saving writes to the sheet, so it needs a connection. Your figures stay on screen until you save. |
 | The calculator has no "Set the Zakat fund target" button | There is no Zakat fund. Add a fund called Zakat (**Expense Tracker > Add a fund**), or type an existing fund's name in `Zakat!B11`. |
 | "Choose a Zakat date in the future first" | The target needs a date to aim for. Set the Zakat date to the next time your wealth is assessed. |
+| History has no "Everyone" choice | Everyone's entries are switched off (`Settings!B5` is **No**), or the script is older than 2.14 (deploy a **New version**; **Check connection** shows the script version). |
+| "Showing everyone's entries is switched off in your sheet" | `Settings!B5` says No. Set it to Yes to show them again. |
+| There is no allowance banner | Your name has no allowance in `Settings` columns S to T, or the name there does not match yours. Check the spelling against the people list. |
+| An entry does not use up the allowance | By design: Savings entries, fixed-cost categories and the categories in column U do not count, and only the person's own entries do. |
+| The microphone button is missing | The phone or browser cannot do speech recognition (use Chrome on Android), or `voice.js` was not uploaded with the other app files. |
+| The microphone says it is blocked | Allow the microphone for this app in Chrome's site settings. |
+| "Voice entry needs an internet connection" | Chrome sends the speech to an online service. Connect and try again, or type the entry. |
+| It picked the wrong category by voice | It learns your words from your recent entries once you have used a word twice for a category. Check the fields before saving; they are suggestions. |
 | An entry is missing from History | Only your own entries with an ID appear, and only the latest 40. |
 | No budget banner | The `Plan` tab has no income for the current month. |
 | Recurring expense was not added | `Active` must be `Yes`, the start month must have begun, and `installTriggers` must have been run. Check the day of month. |
@@ -1047,6 +1134,8 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Emails | About 100 per day on a personal Google account |
 | Category limits | One monthly limit per category, on the 39 category rows. The Dashboard table shows the first 20 |
 | Languages | English and Urdu |
+| Personal allowances | Up to 8 people (`Settings` rows 2 to 9, columns S to U) |
+| Everyone's entries | 30 at a time, as many pages as there are entries |
 | Zakat calculator | Up to 100 items and 60 saved records |
 | Backups | The newest 8 copies of the sheet are kept in Drive, so they use about 8 times the sheet's size |
 
@@ -1066,7 +1155,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.13"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.14"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1074,7 +1163,7 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 | `otp_verify` | no | `person`, `code`, `deviceId`, `label` | `{"ok":true,"token":"...","person":"Ali"}` |
 | `config` | yes | none | currency, categories, types, fixed list, `payments` (the payment mode names, in group order), `paymentGroups` (`[{group, modes:[{name, note}]}]`), `funds`, `fundTargets`, `warnAt`, `lockSeconds`, `budget` (including `weekAllowance` and `limits`) |
 | `save` (default) | yes | `amount`, `category`, `type`, `payment`, `remarks`, `device`, `date`, `time`, `id`, and optionally `fundAction` | `{"ok":true,"type":...,"fixed":...,"saving":...,"deposit":...,"fund":...,"budget":{...}}`. With `fundAction: "deposit"` the entry is a deposit to a fund: the category must be a fund's own category (otherwise `Invalid deposit`) and the type becomes Savings |
-| `recent` | yes | none | `{"ok":true,"entries":[...]}` (own entries) |
+| `recent` | yes | none | Your own latest entries |
 | `update` | yes | `id` plus the `save` fields | `{"ok":true,"budget":{...}}` |
 | `delete` | yes | `id` | `{"ok":true,"budget":{...}}` |
 | `health` | yes | none | `{"ok":true,"version":...,"tz":...,"triggers":{runRecurring, checkFundReminders, sendWeeklySummary, sendMonthlySummary, runBackup: true/false},"emailQuota":n,"lastBackup":{at, ok, name or error}|null,"missingTabs":[...],"expenseRows":n,"payments":{"entriesNotInList":n,"modes":[...]}}`: used by the Check connection screen. Nothing personal in it |
@@ -1091,6 +1180,9 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 
 - `date` accepts `YYYY-MM-DD` or `DD/MM/YYYY`; `time` is `HH:mm`. Both default to now.
 - `year_report` includes `payGroups` (the year's spending added up by payment group) next to `payments` (by mode).
+- `household` takes `offset`, `limit` (1 to 60, 30 by default) and `person`, and returns everyone's entries newest first with `total`, `hasMore` and `people`. Each entry has a `mine` flag. It answers `Household history is off` when `Settings!B5` is No.
+- `budget.allowances` (in `config`, `save`, `update` and `delete` replies) and `allowances` (in the month `summary` with `detail`) list `{person, allowance, spent, left, pct, excluded}` for each person with an allowance. When `Settings!B5` is No a phone only receives its own person's.
+- `config` includes `householdHistory` (true or false).
 - `recent` entries carry a `deposit` flag (true for Recurring collections and manual deposits).
 - `budget.limits` is a list of `{category, limit, spent}` for the month, one for each category that has a limit. It is present even when no Plan covers the month.
 - The person on an entry always comes from the token, never from the request.
@@ -1126,6 +1218,9 @@ After installing, check each of these once:
 - [ ] Unlock the app, tap **Turn on fingerprint**, close the app and reopen it: Android asks for your fingerprint and the app opens. Cancel it once: the PIN still works
 - [ ] Tap **اردو**: every screen turns right to left in Urdu. Tap **English** and it returns. Close and reopen: the choice is kept
 - [ ] Set a Qurbani target and date in `Settings`: the Reports tab shows its progress and the monthly amount needed
+- [ ] Put an allowance for yourself in `Settings` (S to U), reload the app: the Add tab shows "Your allowance: ...", and a Snacks entry lowers it, a Groceries entry (if listed in column U) does not
+- [ ] History > **Everyone** shows other people's entries under day headings with no Edit or Delete; set `Settings!B5` to No and the choice disappears
+- [ ] Tap **Speak an entry**, allow the microphone, say "450 groceries cash": the amount, category and payment mode are filled and nothing is saved until you tap Save
 - [ ] Funds > **Zakat calculator**: enter the silver price, add a cash item, and check the **Zakat due** is 2.5% of the net wealth. Tap **Save**, close the app and reopen it: the figures are still there. Check the `Zakat` tab in the sheet
 - [ ] On the Funds tab tap **Deposit to this fund**, enter an amount and save: the banner, then "Deposited to your … fund: balance now …". The entry appears under **Deposits** and the balance goes up by that amount
 - [ ] Open the **Funds** tab: the balance and collected match the `Funds` tab in the sheet. The monthly bank collection is listed under **Deposits**, and a payment you make with **Pay from this fund** appears under **Spending / dispersals** with the balance dropping by that amount
@@ -1141,10 +1236,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **439 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **563 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the eleven suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the fourteen suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

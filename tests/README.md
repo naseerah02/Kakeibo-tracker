@@ -29,6 +29,9 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_payments_app.js` | The grouped payment mode box and its usage note, remembering the last mode, editing an entry whose mode is no longer listed, an older script with a plain list, the year report by group |
 | `test_zakat.js` | The Zakat calculation (nisab, 2.5%, debts, funds, payments, rounding), saving and refusing bad input, the yearly records, and setting the Zakat fund's target |
 | `test_zakat_app.js` | The Zakat calculator screen: the form, the live result (cross-checked against the script's own calculation on ten scenarios), items, saving, records, the target, offline use, the links and Urdu |
+| `test_household.js` | Personal allowances (what counts, month by month, who sees what when household visibility is off) and the household history (paging, filtering, switching off), and the email lines |
+| `test_voice.js` | The voice phrase parser: amounts in digits, English, Urdu and Roman Urdu words, category, payment mode, date and remarks, and the edge cases that must not break |
+| `test_household_voice_app.js` | The allowance banner, preview and report, Mine / Everyone in History (paging, filter, offline, switched off, older script) and the microphone button with a pretend speech recogniser |
 | `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
 | `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
 

@@ -6,6 +6,21 @@
   var STR = {};
 
   STR.en = {
+    // ---- personal allowance, household history, voice entry
+    'allow.left': `Your allowance: {left} left of {limit} this month`, 'allow.near': `Your allowance: {pct}% used, {left} left of {limit}`, 'allow.over': `Your allowance: over by {amt} (allowance {limit})`,
+    'allow.preview.left': `Allowance after this: {left} left of {limit}`, 'allow.preview.over': `Over your allowance by {amt} (allowance {limit})`,
+    'allow.after.left': `Allowance: {left} left of {limit}`, 'allow.after.over': `Allowance: over by {amt}`,
+    'm.allow': `Personal allowances`, 'm.allow.line': `{person}: {spent} of {limit} ({pct}%)`,
+    'hist.mine': `Mine`, 'hist.all': `Everyone`,
+    'hh.hint': `Everyone's latest entries. These are read-only: only the person who made an entry can change it.`, 'hh.you': `You`, 'hh.all.people': `All people`,
+    'hh.more': `Show more`, 'hh.empty': `No entries yet.`,
+    'hh.offline': `<p class="hint">Connect to the internet to see everyone's entries. After that the latest ones are kept on your phone.</p>`,
+    'hh.off': `Showing everyone's entries is switched off in your sheet (Settings, B5).`,
+    'voice.btn': `Speak an entry`, 'voice.stop': `Listening... tap to stop`, 'voice.heard': `Heard: "{text}". Check the fields, then save.`,
+    'voice.noamount': `I did not catch an amount. Say it again, or type it.`,
+    'voice.err.denied': `The microphone is blocked. Allow it for this app in Chrome's site settings.`, 'voice.err.nospeech': `I did not hear anything. Tap the microphone and speak.`,
+    'voice.err.network': `Voice entry needs an internet connection.`, 'voice.err.nomic': `No microphone was found.`,
+    'voice.err.lang': `This phone cannot recognise this language by voice.`, 'voice.err.other': `Voice entry did not work. Type the entry instead.`,
     // ---- Zakat calculator
     'zk.pick': `Zakat calculator`, 'fo.zakat': `Zakat calculator`,
     'zk.disclaimer': `This is a calculator, not a fatwa. What counts as zakatable, and which debts may be taken off, differs between schools, so every figure here is yours to choose. Ask a scholar if you are unsure.`,
@@ -231,6 +246,20 @@
   };
 
   STR.ur = {
+    'allow.left': `آپ کا الاؤنس: اس مہینے {limit} میں سے {left} باقی`, 'allow.near': `آپ کا الاؤنس: {pct}% استعمال ہو چکا، {limit} میں سے {left} باقی`, 'allow.over': `آپ کا الاؤنس: {amt} زیادہ خرچ (الاؤنس {limit})`,
+    'allow.preview.left': `اس کے بعد الاؤنس: {limit} میں سے {left} باقی`, 'allow.preview.over': `الاؤنس سے {amt} زیادہ (الاؤنس {limit})`,
+    'allow.after.left': `الاؤنس: {limit} میں سے {left} باقی`, 'allow.after.over': `الاؤنس: {amt} زیادہ خرچ`,
+    'm.allow': `ذاتی الاؤنس`, 'm.allow.line': `{person}: {limit} میں سے {spent} ({pct}%)`,
+    'hist.mine': `میرے`, 'hist.all': `سب کے`,
+    'hh.hint': `سب کے تازہ ترین اندراجات۔ یہ صرف دیکھنے کے لیے ہیں: اندراج میں تبدیلی صرف وہی کر سکتا ہے جس نے اسے بنایا۔`, 'hh.you': `آپ`, 'hh.all.people': `سب لوگ`,
+    'hh.more': `مزید دکھائیں`, 'hh.empty': `ابھی کوئی اندراج نہیں۔`,
+    'hh.offline': `<p class="hint">سب کے اندراجات دیکھنے کے لیے انٹرنیٹ سے جڑیں۔ اس کے بعد تازہ ترین آپ کے فون میں محفوظ رہتے ہیں۔</p>`,
+    'hh.off': `آپ کی شیٹ میں سب کے اندراجات دکھانا بند ہے (Settings، B5)۔`,
+    'voice.btn': `بول کر اندراج کریں`, 'voice.stop': `سن رہا ہوں... روکنے کے لیے دبائیں`, 'voice.heard': `سنا: "{text}"۔ خانے دیکھ لیں، پھر محفوظ کریں۔`,
+    'voice.noamount': `رقم سمجھ نہیں آئی۔ دوبارہ بولیں، یا لکھ دیں۔`,
+    'voice.err.denied': `مائیکروفون بند ہے۔ کروم کی سائٹ سیٹنگز میں اس ایپ کے لیے اجازت دیں۔`, 'voice.err.nospeech': `کچھ سنائی نہیں دیا۔ مائیکروفون دبائیں اور بولیں۔`,
+    'voice.err.network': `بولنے والے اندراج کے لیے انٹرنیٹ چاہیے۔`, 'voice.err.nomic': `کوئی مائیکروفون نہیں ملا۔`,
+    'voice.err.lang': `یہ فون اس زبان کو آواز سے نہیں پہچان سکتا۔`, 'voice.err.other': `آواز سے اندراج نہیں ہو سکا۔ اسے لکھ دیں۔`,
     'zk.pick': `زکوٰۃ کیلکولیٹر`, 'fo.zakat': `زکوٰۃ کیلکولیٹر`,
     'zk.disclaimer': `یہ ایک کیلکولیٹر ہے، فتویٰ نہیں۔ کون سی چیز زکوٰۃ کے قابل ہے اور کون سے قرضے منہا ہو سکتے ہیں، اس میں مکاتبِ فکر کا اختلاف ہے، اس لیے یہاں ہر رقم آپ کی اپنی ہے۔ شک ہو تو کسی عالم سے پوچھیں۔`,
     'zk.s.prices': `قیمتیں اور نصاب`, 'zk.std': `نصاب کا معیار`, 'zk.std.silver': `چاندی (612.36 گرام، 52.5 تولہ)`, 'zk.std.gold': `سونا (87.48 گرام، 7.5 تولہ)`,
