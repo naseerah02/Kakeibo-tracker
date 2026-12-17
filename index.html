@@ -125,6 +125,18 @@
   .seg button { flex: 1; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; }
   .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   #micBtn.live { background: var(--err); border-color: var(--err); color: #fff; }
+  .exportbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+  #printArea { display: none; }
+  .px { font-family: system-ui, sans-serif; color: #111; background: #fff; padding: 8px; font-size: 12px; }
+  .px h1 { font-size: 20px; margin: 4px 0; } .px h2 { font-size: 14px; margin: 14px 0 4px; }
+  .px .pxapp { font-size: 11px; color: #555; margin: 0; } .px .pxmeta { color: #555; margin: 0 0 10px; } .px .pxnote { color: #555; font-size: 11px; margin: 2px 0 8px; }
+  .px table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  .px th, .px td { border: 1px solid #bbb; padding: 3px 5px; text-align: start; vertical-align: top; } .px th { background: #eee; }
+  .px .n { text-align: end; white-space: nowrap; } .px thead { display: table-header-group; } .px tr { page-break-inside: avoid; }
+  @page { margin: 12mm; }
+  @media print { body.printing > main { display: none !important; } body.printing #printArea { display: block !important; } body.printing { background: #fff !important; color: #000 !important; } }
+  details.expe { margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  details.expe summary { cursor: pointer; font-weight: 600; }
   .fchead { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
 </style>
 </head>
@@ -248,6 +260,15 @@
       <div id="histList"></div>
       <div id="histAll" hidden></div>
       <p style="text-align:center"><button id="histMore" class="small" type="button" hidden data-i18n="hh.more">Show more</button></p>
+      <details class="expe" id="expEntries">
+        <summary data-i18n="ex.e.title">Export entries</summary>
+        <p class="hint" data-i18n="ex.e.help">Download or print your entries (or everyone's) for any dates, for example for an accountant.</p>
+        <div class="row2"><div><label for="exFrom" data-i18n="ex.e.from">From</label><input type="date" id="exFrom"></div><div><label for="exTo" data-i18n="ex.e.to">To</label><input type="date" id="exTo"></div></div>
+        <label for="exWho" data-i18n="ex.e.who">Whose entries</label>
+        <select id="exWho"><option value="mine" data-i18n="ex.e.mine">Mine</option><option value="all" data-i18n="ex.e.all">Everyone</option></select>
+        <div class="exportbar" data-exp="entries"><button class="small" type="button" data-expact="print" data-i18n="ex.print">Print / Save as PDF</button><button class="small" type="button" data-expact="csv" data-i18n="ex.csv">Download CSV</button><button class="small" type="button" data-expact="share" hidden data-i18n="ex.share">Share CSV</button></div>
+        <p class="hint" data-exmsg="entries"></p>
+      </details>
     </div>
 
     <div id="tabMonth" hidden>
@@ -300,9 +321,11 @@
 
   <p class="foot"><a id="langBtn"></a><a id="installBtn" hidden data-i18n="foot.install">Install app</a><a id="bioToggle" hidden></a><a id="lockNow" hidden data-i18n="foot.lock">Lock now</a><a id="diagLink" data-i18n="foot.diag">Check connection</a><a id="resetLink" data-i18n="foot.reset">Reset this app</a></p>
 </main>
+<div id="printArea" hidden></div>
 <script src="i18n.js"></script>
 <script src="core.js"></script>
 <script src="voice.js"></script>
+<script src="export.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.14)
+# Kakeibo Family Expense Tracker (Android, v2.15)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -26,19 +26,20 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 13. [Reflection and the summary emails](#reflection-and-the-summary-emails)
 14. [Urdu language](#urdu-language)
 15. [Backups](#backups)
-16. [Personal allowances](#personal-allowances)
-17. [Voice entry](#voice-entry)
-18. [Zakat calculator](#zakat-calculator)
-19. [Payment mode groups](#payment-mode-groups)
-20. [Check connection](#check-connection)
-21. [Offline behaviour](#offline-behaviour)
-22. [Customising](#customising)
-23. [Updating](#updating)
-24. [Troubleshooting](#troubleshooting)
-25. [Limits and known limitations](#limits-and-known-limitations)
-26. [API reference](#api-reference)
-27. [Testing checklist](#testing-checklist)
-28. [Automated tests](#automated-tests)
+16. [Export and print](#export-and-print)
+17. [Personal allowances](#personal-allowances)
+18. [Voice entry](#voice-entry)
+19. [Zakat calculator](#zakat-calculator)
+20. [Payment mode groups](#payment-mode-groups)
+21. [Check connection](#check-connection)
+22. [Offline behaviour](#offline-behaviour)
+23. [Customising](#customising)
+24. [Updating](#updating)
+25. [Troubleshooting](#troubleshooting)
+26. [Limits and known limitations](#limits-and-known-limitations)
+27. [API reference](#api-reference)
+28. [Testing checklist](#testing-checklist)
+29. [Automated tests](#automated-tests)
 
 ---
 
@@ -61,7 +62,8 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Household history** | History has **Mine** and **Everyone**: everyone's latest entries, read-only, grouped by day, with a filter for each person. Can be switched off in the sheet. |
 | **Personal allowances** | A monthly allowance (pocket money) for each person you choose, with a banner, a preview and a report. |
 | **Voice entry** | A microphone button on the form: say "450 groceries easypaisa" and it fills the amount, category and payment mode for you to check and save. English and Urdu. |
-| **Automated tests** | A `tests` folder with 563 checks you can run on your computer before you change or upload anything. |
+| **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
+| **Automated tests** | A `tests` folder with 647 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -112,6 +114,7 @@ offline-app/
   app.js                   App logic: sign-in, PIN and fingerprint, Add / History / Reports / Funds / Reflect, connection check
   i18n.js                  All the app's text in English and Urdu, and the language switch
   voice.js                 Voice entry: turns what was said into amount, category, payment mode, date and remarks
+  export.js                Export: builds the CSV files and the print pages from each report
   core.js                  Phone storage and syncing, shared with the service worker
   sw.js                    Service worker: offline support + background sync
   manifest.webmanifest     Makes the app installable (with home-screen shortcuts)
@@ -120,7 +123,7 @@ README.md                  This file
 tests/                     Automated checks (run on your computer, never uploaded to GitHub)
 ```
 
-`offline-app.zip` contains the nine files inside `offline-app/`. `tests.zip` contains the `tests` folder (see [Automated tests](#automated-tests)).
+`offline-app.zip` contains the ten files inside `offline-app/`. `tests.zip` contains the `tests` folder (see [Automated tests](#automated-tests)).
 
 ### What the sheet contains
 
@@ -174,14 +177,14 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.14"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.15"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
 ### Part 4. Host the app on GitHub Pages
 
 1. On **github.com** click **+ > New repository**. Name it (for example `kakeibo-tracker`), choose **Public**, and create it.
-2. Unzip `offline-app.zip`. In the empty repository click **uploading an existing file** and drag in the **nine files** themselves (not the zip and not a folder): `index.html`, `app.js`, `i18n.js`, `voice.js`, `core.js`, `sw.js`, `manifest.webmanifest`, `icon-192.png`, `icon-512.png`. Click **Commit changes**. `index.html` must be at the top level.
+2. Unzip `offline-app.zip`. In the empty repository click **uploading an existing file** and drag in the **ten files** themselves (not the zip and not a folder): `index.html`, `app.js`, `i18n.js`, `voice.js`, `export.js`, `core.js`, `sw.js`, `manifest.webmanifest`, `icon-192.png`, `icon-512.png`. Click **Commit changes**. `index.html` must be at the top level.
 3. Open **Settings > Pages**. Under "Build and deployment" choose **Deploy from a branch**, branch **main**, folder **/(root)**, and click **Save**.
 4. After a minute or two the page shows your address, such as `https://yourname.github.io/kakeibo-tracker/`. Open it: you should see the "First-time setup" screen.
 
@@ -217,7 +220,7 @@ The repository holds only code. It has no keys and no data.
 1. Paste the new `Code.gs`, save, and run **setup** (it is safe to re-run). It adds the new tabs and an Email column for people, and replaces the old secret key row with the summary-email row.
 2. Enter each person's email in `Settings` column I, and the summary email in B2.
 3. **Deploy > Manage deployments > pencil > New version > Deploy**, then run **installTriggers**.
-4. Upload the nine new app files to GitHub, replacing the old ones.
+4. Upload the ten new app files to GitHub, replacing the old ones.
 5. On each phone open the app: it asks for an email code and a PIN. Entries that were waiting are kept and sent after signing in.
 6. The old secret key no longer exists, so old links with `key=...` are harmless: the app ignores it.
 
@@ -328,9 +331,15 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 
 1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). It adds the allowance columns in `Settings` (S to U) and the switch for everyone's entries (`Settings!A5:B5`, **Yes**). Your other settings are not touched.
 2. **Deploy > Manage deployments > pencil > New version > Deploy.**
-3. Upload the **nine** app files to GitHub, replacing the old ones. There is a **new file, `voice.js`**: without it the microphone button is simply not shown, but upload it with the rest.
+3. Upload all the app files to GitHub, replacing the old ones. There is a **new file, `voice.js`**: without it the microphone button is simply not shown, but upload it with the rest.
 4. Open the app online on each phone. History now has **Mine** and **Everyone**. Tap **Check connection**: the script version should show 2.14.
 5. To use allowances, fill in `Settings` columns S to U. Voice entry needs no setup; Chrome asks for the microphone the first time.
+
+### From version 2.14 to 2.15
+
+1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy). No `setup()` is needed: there are no sheet changes.
+2. Upload the **ten** app files to GitHub, replacing the old ones. There is a **new file, `export.js`**: without it the export buttons are missing, so upload it with the rest.
+3. Open the app online. Every report now ends with Print / Save as PDF and Download CSV, and History has **Export entries**. Tap **Check connection**: the script version should show 2.15.
 
 ---
 
@@ -800,6 +809,43 @@ Every **Sunday at about 2 am** the script makes a complete copy of your whole sh
 
 ---
 
+## Export and print
+
+Every report can leave the app in three ways: **Print / Save as PDF**, **Download CSV**, and **Share CSV**. Each report ends with these buttons, and History has an **Export entries** panel for any dates.
+
+| Where | What is exported |
+|---|---|
+| **Reports tab, month** | Summary, Kakeibo split, by category, by week, by day, category limits, personal allowances, funds |
+| **Reports tab, This year / Last year** | Summary, the **scorecard** (a row per month), Kakeibo split, top categories, by person, by payment group and mode, funds this year |
+| **Funds tab, All funds** | A row per fund (balance, collected, spent, target, progress, still to reach) and the totals |
+| **Funds tab, a fund** | The statement: summary, month by month, deposits, spending |
+| **Funds tab, Zakat calculator** | The prices, the result, the funds included, the items, the saved records, and the "calculator, not a fatwa" line |
+| **History > Export entries** | One row per entry between two dates: date, time, person, category, type, amount, payment mode, remarks, deposit, with totals |
+
+**Print or Save as PDF.** Tap **Print / Save as PDF**. Chrome's print screen opens with a clean page (the app name, the title, who prepared it and when, then the tables). To keep a **PDF**, choose **Save as PDF** as the printer, then save or share the file. Charts are not included: the tables carry the same figures. In Urdu the page is laid out right to left.
+
+**Download CSV.** Saves a `.csv` file to the phone's Downloads, named for what it is, for example `month-report-october-2026.csv` or `entries-2026-06-01-to-2026-06-15-mine.csv`. It opens in Google Sheets, Excel and similar apps.
+
+- The file starts with a UTF-8 byte order mark, so Excel shows Urdu and emoji correctly.
+- Amounts are plain numbers (no `PKR`, no thousands commas), so you can add them up. Money columns are in your currency, shown in the file's notes.
+- A report is several small tables one after another, each with a title and a heading row, separated by a blank line.
+- **Spreadsheet safety.** Text such as a remark that starts with `=`, `+`, `-` or `@` could be run as a formula by a spreadsheet, so the file puts a quote in front of it. It stays text and shows as typed.
+
+**Share CSV.** On an Android phone that can share files, this opens the Share menu (WhatsApp, email, Drive and so on). The button is only there when the phone supports it. If sharing fails, the file is downloaded instead and it tells you.
+
+**Export entries (History).** Open **Export entries**, choose **From** and **To** (the 1st of this month to today to begin with) and **Whose entries**, then **Print**, **Download CSV** or **Share**.
+
+- **Mine** is your own entries. **Everyone** is the whole household's, and is only offered when `Settings!B5` is **Yes** (see [History](#history-your-entries-and-everyones)); if it is **No** the app asks only for your own.
+- Entries come oldest first, with the dates included. At most **5,000** entries are exported at a time: if there are more, the first 5,000 are saved and it tells you to choose a shorter range.
+- It needs an internet connection, because the entries come from the sheet. The reports export from what is on screen, so they also work offline.
+- The totals at the end give the number of entries, the total of all of them, and the total **excluding Savings entries** (investments and fund payments).
+
+**Privacy.** A CSV or PDF is an ordinary file that leaves the app, so it can be forwarded. Entry exports include **names and remarks**, and the Everyone export includes other people's. Share them only with people who should see them. Nothing is stored on a server: the files are made on the phone.
+
+**What it does not do.** It does not email a PDF from the script, and it does not export charts or the Dashboard tab (the Dashboard is already in the sheet: **File > Download** there).
+
+---
+
 ## Personal allowances
 
 A personal allowance is a monthly amount for one person's own spending, such as pocket money for a child or a personal budget for a spouse. It is separate from the household budget and does not change it: the person's entries still count there as usual.
@@ -1032,7 +1078,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v18` becomes `v19`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v19` becomes `v20`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -1070,7 +1116,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | A category limit shows nothing | The limit goes in `Settings` column G on that category's row, as a number above 0. The app picks it up the next time it is online. |
 | A limit looks too low | Only the calendar month counts, and entries of type Savings do not. Entries still waiting to sync are included in the app. |
 | The app shows English words in Urdu mode | Those words come from your sheet (category names and so on) or from the emails. The app's own text is all in `i18n.js`. If a word is missing there, the app shows the English for it. |
-| The app will not start after updating | A new app file was not uploaded to GitHub (`i18n.js` since 2.4, `voice.js` since 2.14). Upload all nine files. |
+| The app will not start after updating | A new app file was not uploaded to GitHub (`i18n.js` since 2.4, `voice.js` since 2.14, `export.js` since 2.15). Upload all ten files. |
 | The Funds tab says "Fund not found" | The fund was renamed or removed in `Settings` columns L to Q. Open the app online so it fetches the current list. |
 | The Funds tab shows "Connect to the internet" | You have not opened that fund online yet. Open it once with internet and it is kept. |
 | The totals are smaller than the lists on the Funds tab | Entries dated before the first month on the Plan tab are listed in grey and not counted: the opening balance already covers them. |
@@ -1107,6 +1153,12 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | The microphone says it is blocked | Allow the microphone for this app in Chrome's site settings. |
 | "Voice entry needs an internet connection" | Chrome sends the speech to an online service. Connect and try again, or type the entry. |
 | It picked the wrong category by voice | It learns your words from your recent entries once you have used a word twice for a category. Check the fields before saving; they are suggestions. |
+| There are no export buttons under a report | The report has not loaded yet (open it online once), or `export.js` was not uploaded with the other app files. |
+| There is no **Share CSV** button | The phone or browser cannot share files. Use **Download CSV** and share the file from your Files or Downloads app. |
+| Print opens but I get a printer list, not a PDF | In Chrome's print screen choose **Save as PDF** as the printer. |
+| The CSV shows strange characters in Excel | Open it with **Data > From Text/CSV** and choose UTF-8, or open it in Google Sheets, which reads it correctly. |
+| "More than 5000 entries in that range" | One export holds at most 5,000 entries. Choose a shorter range and export in parts. |
+| "Connect to the internet to export entries" | The entries come from the sheet. The reports export offline from what is on screen, but the History export needs a connection. |
 | An entry is missing from History | Only your own entries with an ID appear, and only the latest 40. |
 | No budget banner | The `Plan` tab has no income for the current month. |
 | Recurring expense was not added | `Active` must be `Yes`, the start month must have begun, and `installTriggers` must have been run. Check the day of month. |
@@ -1134,6 +1186,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Emails | About 100 per day on a personal Google account |
 | Category limits | One monthly limit per category, on the 39 category rows. The Dashboard table shows the first 20 |
 | Languages | English and Urdu |
+| Export | At most 5,000 entries in one History export |
 | Personal allowances | Up to 8 people (`Settings` rows 2 to 9, columns S to U) |
 | Everyone's entries | 30 at a time, as many pages as there are entries |
 | Zakat calculator | Up to 100 items and 60 saved records |
@@ -1155,7 +1208,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.14"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.15"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1180,6 +1233,7 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 
 - `date` accepts `YYYY-MM-DD` or `DD/MM/YYYY`; `time` is `HH:mm`. Both default to now.
 - `year_report` includes `payGroups` (the year's spending added up by payment group) next to `payments` (by mode).
+- `export_entries` takes `from`, `to` (inclusive dates) and `scope` (`mine` or `all`) and returns the entries between them, oldest first, with `total`, `truncated` (true when there were more than `limit`, 5,000) and `limit`. `all` answers `Household history is off` when `Settings!B5` is No. The reports are exported by the app from the data it already holds.
 - `household` takes `offset`, `limit` (1 to 60, 30 by default) and `person`, and returns everyone's entries newest first with `total`, `hasMore` and `people`. Each entry has a `mine` flag. It answers `Household history is off` when `Settings!B5` is No.
 - `budget.allowances` (in `config`, `save`, `update` and `delete` replies) and `allowances` (in the month `summary` with `detail`) list `{person, allowance, spent, left, pct, excluded}` for each person with an allowance. When `Settings!B5` is No a phone only receives its own person's.
 - `config` includes `householdHistory` (true or false).
@@ -1218,6 +1272,8 @@ After installing, check each of these once:
 - [ ] Unlock the app, tap **Turn on fingerprint**, close the app and reopen it: Android asks for your fingerprint and the app opens. Cancel it once: the PIN still works
 - [ ] Tap **اردو**: every screen turns right to left in Urdu. Tap **English** and it returns. Close and reopen: the choice is kept
 - [ ] Set a Qurbani target and date in `Settings`: the Reports tab shows its progress and the monthly amount needed
+- [ ] Open a month report, tap **Download CSV**: the file is in Downloads, opens in Google Sheets with the tables as plain numbers. Tap **Print / Save as PDF**, choose **Save as PDF**, and check the PDF has the title and tables
+- [ ] History > **Export entries**: choose dates and **Download CSV**: one row per entry with totals at the end
 - [ ] Put an allowance for yourself in `Settings` (S to U), reload the app: the Add tab shows "Your allowance: ...", and a Snacks entry lowers it, a Groceries entry (if listed in column U) does not
 - [ ] History > **Everyone** shows other people's entries under day headings with no Edit or Delete; set `Settings!B5` to No and the choice disappears
 - [ ] Tap **Speak an entry**, allow the microphone, say "450 groceries cash": the amount, category and payment mode are filled and nothing is saved until you tap Save
@@ -1236,10 +1292,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **563 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **647 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the fourteen suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the sixteen suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

@@ -32,6 +32,8 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_household.js` | Personal allowances (what counts, month by month, who sees what when household visibility is off) and the household history (paging, filtering, switching off), and the email lines |
 | `test_voice.js` | The voice phrase parser: amounts in digits, English, Urdu and Roman Urdu words, category, payment mode, date and remarks, and the edge cases that must not break |
 | `test_household_voice_app.js` | The allowance banner, preview and report, Mine / Everyone in History (paging, filter, offline, switched off, older script) and the microphone button with a pretend speech recogniser |
+| `test_export.js` | The export engine: CSV (byte order mark, quoting, plain numbers, protection against spreadsheet formulas), the print page (everything escaped), file names, and every report's model in English and Urdu |
+| `test_export_app.js` | The Print / Save as PDF, Download CSV and Share buttons on each report (with pretend print, download and share), and the History "Export entries" range with its error cases |
 | `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
 | `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
 

@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.14';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.15';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -442,6 +442,7 @@ function routeAction_(p) {
     case 'save': return saveExpense_(p, auth);
     case 'recent': return recentEntries_(auth);
     case 'household': return householdHistory_(p, auth);
+    case 'export_entries': return exportEntries_(p, auth);
     case 'update': return updateEntry_(p, auth);
     case 'delete': return deleteEntry_(p, auth);
     case 'summary': return summaryFor_(p);
@@ -1935,12 +1936,9 @@ function scopeAllowances_(res, p) {
   return res;
 }
 
-/** Everyone's entries, newest first, read-only (Settings B5 can switch this off). offset and limit page through them; person filters. */
-function householdHistory_(p, auth) {
-  const cfg = getConfig_();
-  if (!cfg.householdHistory) return { ok: false, error: 'Household history is off' };
-  const ex = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = ex.getLastRow();
-  let list = [];
+/** Every entry in the sheet as plain objects (date, time, person, category, amount, payment, remarks, type, deposit, mine). */
+function allEntries_(auth) {
+  const ex = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = ex.getLastRow(), list = [];
   if (last > 1) {
     ex.getRange(2, 1, last - 1, 12).getValues().forEach(function (r) {
       if (!(r[0] instanceof Date)) return;
@@ -1949,6 +1947,14 @@ function householdHistory_(p, auth) {
                   mine: plainKey_(r[8]) === plainKey_(auth.person) });
     });
   }
+  return list;
+}
+
+/** Everyone's entries, newest first, read-only (Settings B5 can switch this off). offset and limit page through them; person filters. */
+function householdHistory_(p, auth) {
+  const cfg = getConfig_();
+  if (!cfg.householdHistory) return { ok: false, error: 'Household history is off' };
+  let list = allEntries_(auth);
   const people = [], seen = {};
   list.forEach(function (e) { const k = plainKey_(e.person); if (e.person && !seen[k]) { seen[k] = true; people.push(e.person); } });
   people.sort();
@@ -1957,6 +1963,23 @@ function householdHistory_(p, auth) {
   list.sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); });
   const offset = Math.max(0, parseInt(p.offset, 10) || 0), limit = Math.min(60, Math.max(1, parseInt(p.limit, 10) || 30));
   return { ok: true, entries: list.slice(offset, offset + limit), total: list.length, offset: offset, hasMore: offset + limit < list.length, people: people };
+}
+
+const EXPORT_MAX = 5000;   // the most entries one export returns
+
+/**
+ * Entries between two dates (inclusive), oldest first, for the app's CSV and print export. scope "mine" is the caller's own entries;
+ * "all" is everyone's and follows Settings B5 like the household list does. At most EXPORT_MAX are returned (truncated says if there were more).
+ */
+function exportEntries_(p, auth) {
+  const from = cleanDate_(p.from), to = cleanDate_(p.to);
+  if (!from || !to) return { ok: false, error: 'Invalid date' };
+  if (from > to) return { ok: false, error: 'Invalid range' };
+  const scope = p.scope === 'all' ? 'all' : 'mine';
+  if (scope === 'all' && !getConfig_().householdHistory) return { ok: false, error: 'Household history is off' };
+  const list = allEntries_(auth).filter(function (e) { return e.date >= from && e.date <= to && (scope === 'all' || e.mine); });
+  list.sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); });
+  return { ok: true, entries: list.slice(0, EXPORT_MAX), total: list.length, truncated: list.length > EXPORT_MAX, from: from, to: to, scope: scope, limit: EXPORT_MAX };
 }
 
 /** The payment modes in Settings J (mode) and K (group), as groups in the order they first appear. A mode with no group goes under "Other". */

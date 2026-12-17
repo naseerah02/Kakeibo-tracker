@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.14', MIN_SCRIPT = '2.14';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.15', MIN_SCRIPT = '2.15';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -826,6 +826,7 @@
   }
   function targetRow(f) { return barRow(f.name, f.progress + '%', f.progress, targetColor(f)) + targetLine(f); }
   function showMonth(d, stale, n) {
+    expData.month = d;
     var s = d.stats, p = d.prev, h = '<b>' + esc(I18N.label(s.label)) + '</b>';
     var left = s.remaining, isOver = left !== null && left < 0;
     h += '<div class="kpis"><div><small>' + esc(t('k.spent')) + '</small><b>' + money(s.spent) + '</b></div>' +
@@ -886,6 +887,7 @@
     }
     var targets = n === 0 ? (d.targets || []).filter(function (f) { return f.target > 0 && f.targetDate; }) : [];
     if (targets.length) h += '<h3 class="sec">' + t('m.targets') + '</h3>' + targets.map(targetRow).join('');
+    h += exportBar('month');
     if (stale) h += t('m.last');
     $('monBody').innerHTML = h;
   }
@@ -922,6 +924,7 @@
     return list.map(function (x) { return barRow(x[labelKey], fmt(x.amount), x.amount / max * 100); }).join('');
   }
   function showYear(d, stale) {
+    expData.year = d;
     var T = d.totals, h = '<b>' + esc(t('yr.title', { year: d.year })) + '</b>';
     if (!d.months.length || (T.spent === 0 && T.fixedPaid === 0 && T.income === 0)) { $('monBody').innerHTML = h + '<p class="hint">' + esc(t('yr.nodata')) + '</p>'; return; }
     var hasInc = T.income > 0;
@@ -967,6 +970,7 @@
         return '<p class="hint" style="margin:0 0 4px">' + esc(t('yr.fund.line', { name: f.name, start: money(f.startBalance), c: money(f.collected), s: money(f.spent), end: signed(f.endBalance) })) + '</p>';
       }).join('');
     }
+    h += exportBar('year');
     if (stale) h += t('m.last');
     $('monBody').innerHTML = h;
   }
@@ -994,12 +998,14 @@
            '<div class="meta">' + esc(t('fo.month', { c: money(f.thisMonthCollected), s: money(f.thisMonthSpent) })) + '</div></div>';
   }
   function showOverview(d, stale) {
+    expData.overview = d;
     var tot = d.totals;
     var h = '<div class="kpis"><div><small>' + esc(t('fo.balance')) + '</small><b class="' + (tot.balance < 0 ? 'neg' : '') + '">' + signed(tot.balance) + '</b></div>' +
             '<div><small>' + esc(t('fo.togo')) + '</small><b>' + (tot.target > 0 ? money(tot.remaining) : '-') + '</b></div>' +
             '<div><small>' + esc(t('fo.behind')) + '</small><b class="' + (tot.behind ? 'neg' : '') + '">' + tot.behind + '</b></div></div>' +
             '<p class="hint" style="margin:0 0 4px">' + esc(t('fo.hint')) + '</p>' + (d.funds || []).map(fundCard).join('') +
             '<p style="text-align:center;margin:14px 0 0"><button class="small" type="button" data-fszk>' + esc(t('fo.zakat')) + '</button></p>';
+    h += exportBar('overview');
     if (stale) h += t('m.last');
     $('fsBody').innerHTML = h;
   }
@@ -1037,6 +1043,7 @@
     return h;
   }
   function showFund(d, stale) {
+    expData.fund = d;
     var f = d.fund, h = '';
     h += '<div class="kpis"><div><small>' + esc(t('fs.balance')) + '</small><b class="' + (f.balance < 0 ? 'neg' : '') + '">' + signed(f.balance) + '</b></div>' +
          '<div><small>' + esc(t('fs.collected')) + '</small><b>' + money(f.collectedToDate) + '</b></div>' +
@@ -1063,6 +1070,7 @@
     if (d.earlierCount) h += '<p class="meta">' + esc(tn('fs.earlier', d.earlierCount, { month: monthText(f.ledgerStart) })) + '</p>';
     h += '<button class="primary dep" type="button" data-fsdep="' + esc(f.name) + '">' + esc(t('fs.depbtn')) + '</button>' +
          '<button class="primary" type="button" data-fspay="' + esc(f.name) + '">' + esc(t('fs.paybtn')) + '</button>';
+    h += exportBar('fund');
     if (stale) h += t('m.last');
     $('fsBody').innerHTML = h;
   }
@@ -1310,7 +1318,7 @@
       '<button id="zkSave" class="primary" type="button">' + esc(t('zk.save')) + '</button>' +
       '<p style="text-align:center;margin:10px 0 0"><button id="zkSnap" class="small" type="button">' + esc(t('zk.snap')) + '</button> ' +
       (zk.zakatFund ? '<button id="zkTarget" class="small" type="button">' + esc(t('zk.target')) + '</button> <button id="zkPay" class="small" type="button">' + esc(t('zk.pay')) + '</button>' : '') + '</p>' +
-      zkHistory() + '<p class="meta">' + esc(t('zk.note.pk')) + '</p>' + (stale ? t('m.last') : '');
+      zkHistory() + exportBar('zakat') + '<p class="meta">' + esc(t('zk.note.pk')) + '</p>' + (stale ? t('m.last') : '');
     renderZkItems(); renderZkResult();
   }
   async function loadZakat() {
@@ -1502,6 +1510,86 @@
     try { recog.start(); } catch (e) { micState(false); voiceMsg(t('voice.err.other'), true); }
   }
 
+  // ---------- Export: print / PDF, CSV and share (Exporter, in export.js) ----------
+  var expData = {};   // the data of the report on screen, so it can be exported
+  function canShareFiles() {
+    try { return !!(navigator.canShare && typeof File === 'function' && navigator.canShare({ files: [new File(['x'], 'a.csv', { type: 'text/csv' })] })); } catch (e) { return false; }
+  }
+  function exportBar(kind) {
+    return '<div class="exportbar" data-exp="' + kind + '"><button class="small" type="button" data-expact="print">' + esc(t('ex.print')) + '</button><button class="small" type="button" data-expact="csv">' +
+           esc(t('ex.csv')) + '</button>' + (canShareFiles() ? '<button class="small" type="button" data-expact="share">' + esc(t('ex.share')) + '</button>' : '') + '</div><p class="hint" data-exmsg="' + kind + '"></p>';
+  }
+  function exMsg(kind, text, bad) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-exmsg="' + kind + '"]'), function (m) { m.textContent = text || ''; m.className = bad ? 'err' : 'hint'; });
+  }
+  function exHelpers() {
+    return { t: t, typeLabel: typeLabel, person: conn && conn.person, date: todayStr(), currency: (cfg && cfg.currency) || 'PKR' };
+  }
+  // the model and the file name for what is on screen
+  function exportModel(kind) {
+    var H = exHelpers(), M = Exporter.models, d;
+    if (kind === 'month' && (d = expData.month)) return { model: M.month(d, H), name: Exporter.filename(['month-report', d.stats && d.stats.label], 'csv') };
+    if (kind === 'year' && (d = expData.year)) return { model: M.year(d, H), name: Exporter.filename(['year-report', d.year], 'csv') };
+    if (kind === 'fund' && (d = expData.fund)) return { model: M.fund(d, H), name: Exporter.filename(['fund', d.fund && d.fund.name, todayStr()], 'csv') };
+    if (kind === 'overview' && (d = expData.overview)) return { model: M.overview(d, H), name: Exporter.filename(['funds-overview', todayStr()], 'csv') };
+    if (kind === 'zakat' && zk) return { model: M.zakat(zk, zkCalc(zk), H), name: Exporter.filename(['zakat', todayStr()], 'csv') };
+    return null;
+  }
+  function downloadCsv(model, name) {
+    var blob = new Blob([Exporter.csv(model)], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  }
+  async function shareCsv(kind, model, name) {
+    try {
+      var file = new File([Exporter.csv(model)], name, { type: 'text/csv' });
+      if (!(navigator.canShare && navigator.canShare({ files: [file] }))) throw new Error('no share');
+      await navigator.share({ files: [file], title: model.title });
+      exMsg(kind, t('ex.share.ok'));
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;   // the person closed the share sheet
+      downloadCsv(model, name); exMsg(kind, t('ex.share.fail'));
+    }
+  }
+  function printModel(kind, model) {
+    var area = $('printArea');
+    area.innerHTML = Exporter.html(model, { appName: t('ex.app'), dir: I18N.getLang() === 'ur' ? 'rtl' : 'ltr' });
+    area.hidden = false; document.body.classList.add('printing');
+    var done = function () { document.body.classList.remove('printing'); area.hidden = true; area.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    exMsg(kind, t('ex.print.hint'));
+    try { window.print(); } catch (e) { done(); exMsg(kind, t('ex.err.empty'), true); }
+  }
+  // the entries of a date range come from the script
+  async function entriesModelFor() {
+    var from = $('exFrom').value, to = $('exTo').value, scope = $('exWho').value === 'all' && hhAvailable() ? 'all' : 'mine';
+    if (!from || !to || from > to) { exMsg('entries', t('ex.err.range'), true); return null; }
+    if (!conn || !conn.token || !navigator.onLine) { exMsg('entries', t('ex.err.offline'), true); return null; }
+    exMsg('entries', t('ex.e.working'));
+    try {
+      var r = await Core.api(conn, 'export_entries', { from: from, to: to, scope: scope });
+      if (!(r && r.ok)) { exMsg('entries', errText((r && r.error) || ''), true); return null; }
+      if (!r.entries.length) { exMsg('entries', t('ex.err.empty'), true); return null; }
+      exMsg('entries', '');
+      return { warn: r.truncated ? t('ex.err.big', { n: r.limit }) : '', model: Exporter.models.entries(r.entries, exHelpers(), { from: from, to: to, scope: scope }), name: Exporter.filename(['entries', from, 'to', to, scope === 'all' ? 'everyone' : 'mine'], 'csv') };
+    } catch (e) { exMsg('entries', t('ex.err.offline'), true); return null; }
+  }
+  async function doExport(kind, act) {
+    var m = kind === 'entries' ? await entriesModelFor() : exportModel(kind);
+    if (!m) { if (kind !== 'entries') exMsg(kind, t('ex.err.empty'), true); return; }
+    if (act === 'print') printModel(kind, m.model);
+    else if (act === 'csv') { downloadCsv(m.model, m.name); exMsg(kind, t('ex.csv.ok', { name: m.name })); }
+    else if (act === 'share') await shareCsv(kind, m.model, m.name);
+    if (m.warn) exMsg(kind, (document.querySelector('[data-exmsg="' + kind + '"]').textContent + ' ' + m.warn).trim(), true);   // a cut-off warning stays next to the confirmation
+  }
+  function setExportDefaults() {
+    var d0 = todayStr();
+    if (!$('exFrom').value) $('exFrom').value = d0.slice(0, 8) + '01';
+    if (!$('exTo').value) $('exTo').value = d0;
+    var all = $('exWho').querySelector('option[value=all]'); all.disabled = !hhAvailable(); if (!hhAvailable()) $('exWho').value = 'mine';
+    Array.prototype.forEach.call(document.querySelectorAll('#expEntries [data-expact=share]'), function (b) { b.hidden = !canShareFiles(); });
+  }
+
   // ---------- events ----------
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
@@ -1537,6 +1625,11 @@
   $('fundNoteX').addEventListener('click', async function () { fundNoteDay = todayStr(); await Core.kvSet('fundNoteDay', fundNoteDay); renderFundNote(); });
   window.addEventListener('hashchange', applyHash);
   $('refPeriod').addEventListener('change', loadSummary);
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-expact]') : null, bar = b && b.closest('[data-exp]');
+    if (b && bar) doExport(bar.getAttribute('data-exp'), b.getAttribute('data-expact'));
+  });
+  $('expEntries').addEventListener('toggle', function () { if ($('expEntries').open) setExportDefaults(); });
   $('histRefresh').addEventListener('click', function () { loadHistory(); });
   $('histSeg').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-hm]'); if (b) { histMode = b.getAttribute('data-hm'); renderHistMode(); loadHistory(); } });
   $('histPerson').addEventListener('change', function () { hhPerson = $('histPerson').value; loadHousehold(false); });
