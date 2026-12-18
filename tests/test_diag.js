@@ -110,7 +110,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   $('diagCopy').click(); await sleep(60);
   ok(!$('diagText').hidden&&$('diagText').value.startsWith('Expense tracker connection report')&&$('diagMsg').textContent==='Press and hold the text below to copy it.','without clipboard access the report is shown in a box to copy');
   const rep=$('diagText').value;
-  ok(rep.includes('[OK] Google script: The script answered (version 2.20).')&&rep.includes('[PROBLEM] Waiting entries')&&rep.includes('App 2.22'),'the report lists every step with OK / PROBLEM / CHECK');
+  ok(rep.includes('[OK] Google script: The script answered (version 2.20).')&&rep.includes('[PROBLEM] Waiting entries')&&rep.includes('App 2.23'),'the report lists every step with OK / PROBLEM / CHECK');
   ok(!rep.includes('AKX')&&rep.includes('/macros/s/...id.../exec')&&!rep.includes('TOKEN'),'the script id and the sign-in key are not in the report');
   w.close();
   const clip={}; dom=mkDom('https://app.example/expenses/',idb,{clipboard:clip}); w=dom.window; d=w.document; $=id=>d.getElementById(id);

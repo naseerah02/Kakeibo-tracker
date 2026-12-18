@@ -35,6 +35,7 @@ const suites = [
   ['test_insights_app.js',     'App: category drill-down, Trends and Custom range reports'],
   ['test_limits_bio_urdu.js',  'App: category limits, fingerprint lock, Urdu'],
   ['test_shell_app.js',        'App: Teal shell, bottom bar, More menu, fingerprint-first lock'],
+  ['test_add_app.js',          'App: Add screen (amount first, More details fold) and sign-in screens'],
 ];
 let passed = 0, total = 0, bad = 0;
 console.log('Expense tracker tests\n');
