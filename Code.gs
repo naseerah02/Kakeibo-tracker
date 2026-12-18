@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.18';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.19';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -196,6 +196,12 @@ function setup() {
   if (!String(st.getRange('A5').getValue())) {
     st.getRange('A5:B5').setValues([['Show everyone\'s entries in the app (Yes or No)', 'Yes']]);
     st.getRange('B5').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No'], true).setAllowInvalid(false).build());
+  }
+
+  // Evening reminder email to log the day's expenses (off by default).
+  if (!String(st.getRange('A7').getValue())) {
+    st.getRange('A7:B7').setValues([['Evening reminder email to log expenses (Yes or No)', 'No']]);
+    st.getRange('B7').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No'], true).setAllowInvalid(false).build());
   }
 
   // Plan: a monthly set-aside column for each fund (part of the Savings goal). Headings follow the fund names in Settings.
@@ -456,6 +462,9 @@ function routeAction_(p) {
     case 'loan_repay': return loanRepay_(p, auth);
     case 'loan_delete': return loanDelete_(p, auth);
     case 'loan_payment_delete': return loanPaymentDelete_(p, auth);
+    case 'fund_transfer': return fundTransfer_(p, auth);
+    case 'fund_transfer_undo': return fundTransferUndo_(p, auth);
+    case 'fund_transfers': return fundTransfers_(auth);
     case 'bills_list': return billsList_(auth);
     case 'bill_save': return billSave_(p, auth);
     case 'bill_pay': return billPay_(p, auth);
@@ -696,7 +705,7 @@ function recentEntries_(auth) {
     if (norm_(r[8]) !== norm_(auth.person)) continue;               // you only see and change your own entries
     out.push({ id: String(r[9]), date: dayStr_(r[0]), time: timeStr_(r[2]), category: String(r[3]), amount: Number(r[4]),
                payment: String(r[5]), remarks: String(r[6] || ''), type: String(r[10] || ''), device: String(r[7] || ''),
-               deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit' });
+               deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit', transfer: String(r[7]) === 'Transfer' });
   }
   out.sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); });
   return { ok: true, entries: out };
@@ -746,6 +755,7 @@ function findOwnRow_(id, auth) {
   const row = idx + 2;
   const values = sh.getRange(row, 1, 1, 11).getValues()[0];
   if (norm_(values[8]) !== norm_(auth.person)) return { error: 'Not your entry' };
+  if (String(values[7]) === 'Transfer') return { error: 'Part of a fund transfer' };   // undo the whole transfer instead
   return { sheet: sh, row: row, values: values };
 }
 
@@ -1058,7 +1068,7 @@ function fundStatement_(p) {
       if (!(r[0] instanceof Date) || String(r[3]) !== f.category) return;
       const date = dayStr_(r[0]);
       const e = { date: date, time: timeStr_(r[2]), amount: Number(r[4]) || 0, person: String(r[8] || ''), payment: String(r[5] || ''), remarks: String(r[6] || ''),
-                  counted: !!ledgerStart && date.slice(0, 7) >= ledgerStart && date <= today };
+                  counted: !!ledgerStart && date.slice(0, 7) >= ledgerStart && date <= today, transfer: String(r[7]) === 'Transfer' };
       (String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit' ? deposits : dispersals).push(e);
     });
   }
@@ -1425,7 +1435,7 @@ function runRecurring() {
 
 /** Run once. Creates the daily recurring check, the weekly email (Sunday evening) and the monthly email (1st). */
 function installTriggers() {
-  const mine = ['runRecurring', 'sendWeeklySummary', 'sendMonthlySummary', 'checkFundReminders', 'runBackup'];
+  const mine = ['runRecurring', 'sendWeeklySummary', 'sendMonthlySummary', 'checkFundReminders', 'runBackup', 'sendLoggingNudge'];
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (mine.indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t);
   });
@@ -1434,7 +1444,38 @@ function installTriggers() {
   ScriptApp.newTrigger('sendWeeklySummary').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(20).create();
   ScriptApp.newTrigger('sendMonthlySummary').timeBased().onMonthDay(1).atHour(8).create();
   ScriptApp.newTrigger('runBackup').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).create();
-  Logger.log('Triggers installed: recurring daily ~6am, fund reminders daily ~7am, weekly summary Sunday ~8pm, monthly summary on the 1st ~8am, backup Sunday ~2am (script time zone).');
+  ScriptApp.newTrigger('sendLoggingNudge').timeBased().everyDays(1).atHour(21).create();
+  Logger.log('Triggers installed: recurring daily ~6am, fund reminders daily ~7am, weekly summary Sunday ~8pm, monthly summary on the 1st ~8am, backup Sunday ~2am, evening reminder daily ~9pm if Settings B7 is Yes (script time zone).');
+}
+
+// ======================================================================
+// Evening reminder to log the day's expenses
+// ======================================================================
+// Off by default: Settings B7 = Yes turns it on. Each evening (about 9pm, script time zone) everyone who has an email address in Settings
+// and has not logged anything today gets one short email. Entries added by the Recurring tab and fund transfers do not count as logging.
+
+/** Part of the daily set-up: runs from a trigger. Safe to run by hand: it sends at most once a day. */
+function sendLoggingNudge() {
+  const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
+  if (!st || String(st.getRange('B7').getValue()).trim().toLowerCase() !== 'yes') return { sent: 0, off: true };
+  const props = PropertiesService.getScriptProperties(), today = today_();
+  if (props.getProperty('LAST_NUDGE') === today) return { sent: 0, already: true };
+  const cfg = getConfig_(), ex = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = ex.getLastRow(), logged = {};
+  if (last > 1) ex.getRange(2, 1, last - 1, 12).getValues().forEach(function (r) {
+    if (!(r[0] instanceof Date) || dayStr_(r[0]) !== today) return;
+    if (String(r[7]) === 'Recurring' || String(r[7]) === 'Transfer') return;
+    logged[plainKey_(r[8])] = true;
+  });
+  let sent = 0;
+  (cfg.people || []).forEach(function (pp) {
+    const name = typeof pp === 'string' ? pp : pp.name, to = personEmail_(name);
+    if (!name || !to || logged[plainKey_(name)]) return;
+    MailApp.sendEmail({ to: to, subject: 'Have you logged today\'s expenses?', name: 'Family Expense Tracker',
+      htmlBody: '<p>Assalam o alaikum ' + String(name).replace(/&/g, '&amp;').replace(/</g, '&lt;') + ',</p><p>Nothing has been logged for you today yet. Open the app and add what you spent, it takes a few taps (and works without internet). If you spent nothing today, you can ignore this message.</p>' });
+    sent++;
+  });
+  props.setProperty('LAST_NUDGE', today);
+  return { sent: sent };
 }
 
 // ======================================================================
@@ -2061,6 +2102,101 @@ function checkLoanReminders_() {
 }
 
 // ======================================================================
+// Transfers between funds
+// ======================================================================
+// Moving money from one fund to another is written as TWO Expenses rows that always travel together:
+//   - in the source fund's category: a NEGATIVE deposit (Fund Action "Deposit", Device Name "Transfer"), id "<cid>-o"
+//   - in the target fund's category: a positive deposit (same marks), id "<cid>-i"
+// Both are type Savings, so the pair adds up to zero in every report, the Kakeibo split and "Invested / saved": only the two fund balances change.
+// A transfer is never counted as spending, and never as Zakat paid. The pair is made and removed together (the rows cannot be edited one by one).
+
+const TRANSFER_MAX = 50;
+
+function fundByName_(cfg, name) {
+  const k = plainKey_(name);
+  return cfg.funds.filter(function (f) { return plainKey_(f.name) === k && k; })[0] || null;
+}
+
+/** Moves p.amount from fund p.from to fund p.to. p.cid makes a retry harmless: the same cid never moves the money twice. */
+function fundTransfer_(p, auth) {
+  const cfg = getConfig_();
+  const from = fundByName_(cfg, p.from), to = fundByName_(cfg, p.to);
+  if (!from || !to) return { ok: false, error: 'Fund not found' };
+  if (from.name === to.name) return { ok: false, error: 'Choose two different funds' };
+  const amount = Math.round(zakatNum_(p.amount) * 100) / 100;
+  if (!(amount > 0) || amount >= 1e11) return { ok: false, error: 'Invalid amount' };
+  const dateStr = cleanDate_(p.date || today_());
+  if (!dateStr) return { ok: false, error: 'Invalid date' };
+  const cid = String(p.cid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 50) || Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  const note = String(p.note || '').trim().slice(0, 100);
+  return withLock_(function () {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = sheet.getLastRow();
+    if (last > 1) {   // duplicate guard, like an ordinary entry
+      const start = Math.max(2, last - 199), ids = sheet.getRange(start, ID_COL, last - start + 1, 1).getValues().flat();
+      if (ids.indexOf(cid + '-o') !== -1 || ids.indexOf(cid + '-i') !== -1) return Object.assign(fundTransfersReply_(cfg, auth, from, to), { duplicate: true });
+    }
+    const fi = getFundInfo_(from.category, today_());
+    if (!fi || fi.balance < amount) return { ok: false, error: 'Not enough in the fund', balance: fi ? fi.balance : 0 };
+    const tz = tz_(), date = Utilities.parseDate(dateStr, tz, 'yyyy-MM-dd'), month = Utilities.formatDate(date, tz, 'MMMM'), time = nowTime_();
+    const device = 'Transfer', pay = 'Fund transfer';
+    const out = [date, month, time, from.category, -amount, pay, ('Transfer to ' + to.name + (note ? ' - ' + note : '')).slice(0, 200), device, auth.person, cid + '-o', 'Savings', 'Deposit'];
+    const inn = [date, month, time, to.category, amount, pay, ('Transfer from ' + from.name + (note ? ' - ' + note : '')).slice(0, 200), device, auth.person, cid + '-i', 'Savings', 'Deposit'];
+    sheet.getRange(last + 1, 1, 2, 12).setValues([out, inn]);
+    SpreadsheetApp.flush();
+    audit_(auth.person, 'fund transfer', from.name + ' -> ' + to.name + ' ' + amount);
+    return fundTransfersReply_(cfg, auth, from, to);
+  });
+}
+
+/** Takes a whole transfer back (both rows). Only the person who made it; refused if the target fund no longer holds the money. */
+function fundTransferUndo_(p, auth) {
+  const cid = String(p.cid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 50);
+  if (!cid) return { ok: false, error: 'Transfer not found' };
+  const cfg = getConfig_();
+  return withLock_(function () {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = sheet.getLastRow();
+    if (last < 2) return { ok: false, error: 'Transfer not found' };
+    const rows = sheet.getRange(2, 1, last - 1, 12).getValues();
+    let o = -1, i = -1;
+    rows.forEach(function (r, k) { if (String(r[9]) === cid + '-o') o = k; if (String(r[9]) === cid + '-i') i = k; });
+    if (o < 0 && i < 0) return { ok: false, error: 'Transfer not found' };
+    const first = rows[o >= 0 ? o : i];
+    if (norm_(first[8]) !== norm_(auth.person)) return { ok: false, error: 'Not your transfer' };
+    const toRow = i >= 0 ? rows[i] : null, amount = toRow ? Number(toRow[4]) : 0;
+    const target = toRow ? cfg.funds.filter(function (f) { return f.category === toRow[3]; })[0] : null;
+    if (target) {
+      const ti = getFundInfo_(target.category, today_());
+      if (!ti || ti.balance < amount) return { ok: false, error: 'Not enough in the fund', balance: ti ? ti.balance : 0 };
+    }
+    [o, i].filter(function (x) { return x >= 0; }).sort(function (a, b) { return b - a; }).forEach(function (k) { sheet.deleteRow(k + 2); });
+    SpreadsheetApp.flush();
+    audit_(auth.person, 'fund transfer undone', describeRow_(first));
+    return fundTransfersReply_(cfg, auth, null, null);
+  });
+}
+
+/** The latest transfers, newest first, paired up from the rows (the last 50). Everyone signed in sees them, like the fund statements. */
+function fundTransfers_(auth) { return fundTransfersReply_(getConfig_(), auth, null, null); }
+
+function fundTransfersReply_(cfg, auth, from, to) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES), last = sheet.getLastRow(), pairs = {}, order = [];
+  const nameOf = function (cat) { const f = cfg.funds.filter(function (x) { return x.category === cat; })[0]; return f ? f.name : String(cat); };
+  if (last > 1) sheet.getRange(2, 1, last - 1, 12).getValues().forEach(function (r) {
+    if (String(r[7]) !== 'Transfer' || !(r[0] instanceof Date)) return;
+    const m = /^(.*)-([oi])$/.exec(String(r[9]));
+    if (!m) return;
+    const t = pairs[m[1]] || (pairs[m[1]] = { cid: m[1], date: dayStr_(r[0]), time: timeStr_(r[2]), amount: Math.abs(Number(r[4]) || 0), by: String(r[8] || ''), from: '', to: '', note: '' });
+    if (m[2] === 'o') { t.from = nameOf(r[3]); const n = /^Transfer to .*? - (.*)$/.exec(String(r[6])); if (n) t.note = n[1]; } else t.to = nameOf(r[3]);
+    if (order.indexOf(m[1]) === -1) order.push(m[1]);
+  });
+  const list = order.map(function (k) { return pairs[k]; }).filter(function (t) { return t.from && t.to; })
+    .sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); }).slice(0, TRANSFER_MAX)
+    .map(function (t) { t.mine = plainKey_(t.by) === plainKey_(auth.person); return t; });
+  const balances = fundBalances_(today_());
+  return { ok: true, v: 1, transfers: list, balances: balances, from: from ? from.name : '', to: to ? to.name : '' };
+}
+
+// ======================================================================
 // Bills and committees
 // ======================================================================
 // Two tabs, made on first use: Bills (one row for each bill or committee) and BillPayments (one row for each month paid).
@@ -2559,7 +2695,7 @@ function allEntries_(auth) {
     ex.getRange(2, 1, last - 1, 12).getValues().forEach(function (r) {
       if (!(r[0] instanceof Date)) return;
       list.push({ date: dayStr_(r[0]), time: timeStr_(r[2]), person: String(r[8] || ''), category: String(r[3] || ''), amount: Number(r[4]) || 0, payment: String(r[5] || ''),
-                  remarks: String(r[6] || ''), type: String(r[10] || ''), deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit',
+                  remarks: String(r[6] || ''), type: String(r[10] || ''), deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit', transfer: String(r[7]) === 'Transfer',
                   mine: plainKey_(r[8]) === plainKey_(auth.person) });
     });
   }
@@ -2835,12 +2971,26 @@ function buildDashboard() {
 
   // By payment group (rows 21-28): the first seven groups in Settings K, then "Other" for everything else
   sh.getRange('G20:H20').setValues([['Payment group', 'Spent']]);
+  // Each mode's spending for the month is worked out on its own row in a helper table (A76:C115, one plain SUMIFS per mode).
+  // A group is then the sum of its modes' rows. (The earlier single SUMPRODUCT(SUMIFS(... list of modes ...)) is only evaluated
+  // as a list inside ARRAYFORMULA in Google Sheets, so it could show 0 for groups that do have spending.)
   const pay = [];
   for (let r = 21; r <= 27; r++) {
     pay.push(['=IFERROR(INDEX(UNIQUE(FILTER(Settings!$K$2:$K$40,Settings!$K$2:$K$40<>"")),' + (r - 20) + '),"")',
-              '=IF(G' + r + '="","",SUMPRODUCT((Settings!$K$2:$K$40=G' + r + ')*(Settings!$J$2:$J$40<>"")*SUMIFS(' + A + ',' + PM + ',Settings!$J$2:$J$40,' + inMonth + ')))']);
+              '=IF(G' + r + '="","",SUMIFS($C$77:$C$115,$B$77:$B$115,G' + r + '))']);
   }
   sh.getRange(21, 7, pay.length, 2).setFormulas(pay);
+  sh.getRange('A75').setValue('Payment modes this month (helper for the payment group table above)').setFontWeight('bold').setFontSize(10);
+  sh.getRange('A76:C76').setValues([['Payment mode', 'Group', 'Spent']]).setFontWeight('bold').setBackground('#1e3a5f').setFontColor('#ffffff');
+  const pmRows = [];
+  for (let r = 77; r <= 115; r++) {
+    const k = r - 75;
+    pmRows.push(['=IF(Settings!J' + k + '="","",Settings!J' + k + ')', '=IF(A' + r + '="","",Settings!K' + k + ')',
+                 '=IF(A' + r + '="","",SUMIFS(' + A + ',' + PM + ',A' + r + ',' + inMonth + '))']);
+  }
+  sh.getRange(77, 1, pmRows.length, 3).setFormulas(pmRows);
+  sh.getRange('C77:C115').setNumberFormat(money);
+  sh.getRange('A75:C115').setFontColor('#64748b');
   // The last row is everything the seven group rows did not pick up: modes with no group, and modes that are not in the list at all.
   // (A text label is written with setValue: setFormulas would try to read it as a formula and show #ERROR!.)
   sh.getRange('G28').setValue('Other (no group, or not in the list)');
@@ -2924,6 +3074,36 @@ function buildDashboard() {
   sh.getRange('C64:C73').setNumberFormat('dd/mm/yyyy');
   sh.getRange('D64:D73').setNumberFormat('hh:mm');
 
+
+  // Personal allowances (rows 118-127), from Settings S:U. What counts is the same as in the app: that person's own entries that are not
+  // Savings, not in a fixed-cost category and not in the categories listed in Settings U. The grey grid under it (rows 131-139) works out,
+  // for each person, this month's spending in those excluded categories (one plain SUMIFS in each cell), and the table subtracts it.
+  sh.getRange('A118').setValue('Personal allowances (pocket money)').setFontWeight('bold').setFontSize(12);
+  sh.getRange('A119:E119').setValues([['Person', 'Allowance', 'Spent', 'Left', 'Used']]).setFontWeight('bold').setBackground('#1e3a5f').setFontColor('#ffffff');
+  sh.getRange('A130').setValue('Spending in categories that do not count (helper for the allowance table: one row for each person, one column for each category row above)').setFontSize(9).setFontColor('#64748b');
+  const al = [], alh = [];
+  const NRX = '[^A-Za-z0-9\u0600-\u06FF';
+  for (let i = 0; i < 8; i++) {
+    const r = 120 + i, hr = 131 + i, k = 2 + i;
+    al.push(['=IF(AND(Settings!$S' + k + '<>"",N(Settings!$T' + k + ')>0),Settings!$S' + k + ',"")',
+             '=IF(A' + r + '="","",Settings!$T' + k + ')',
+             '=IF(A' + r + '="","",SUMIFS(' + A + ',' + P + ',A' + r + ',' + inMonth + ')-SUM(B' + hr + ':U' + hr + '))',
+             '=IF(A' + r + '="","",B' + r + '-C' + r + ')',
+             '=IF(A' + r + '="","",C' + r + '/B' + r + ')']);
+    const list = 'REGEXREPLACE(LOWER(REGEXREPLACE(Settings!$U' + k + ',"' + NRX + ',]+","")),",+",",")';
+    const row = [];
+    for (let j = 1; j <= 20; j++) {
+      const cat = 'INDEX($A$11:$A$30,' + j + ')';
+      row.push('=IF(OR($A' + r + '="",' + cat + '=""),0,IF(OR(INDEX($E$11:$E$30,' + j + ')="Yes",ISNUMBER(SEARCH(","&LOWER(REGEXREPLACE(' + cat + ',"' + NRX + ']+",""))&",",","&' + list + '&","))),SUMIFS(' + A + ',' + P + ',$A' + r + ',' + C + ',' + cat + ',' + inMonth + '),0))');
+    }
+    alh.push(row);
+  }
+  sh.getRange(120, 1, 8, 5).setFormulas(al);
+  sh.getRange(131, 2, 8, 20).setFormulas(alh);
+  sh.getRange('B120:D127').setNumberFormat(money);
+  sh.getRange('E120:E127').setNumberFormat('0%');
+  sh.getRange('B131:U138').setNumberFormat(money).setFontColor('#64748b').setFontSize(9);
+
   // Styling
   ['A10:F10', 'G10:H10', 'G20:H20', 'J10:K10', 'A34:C34', 'A42:D42', 'A51:H51', 'A63:H63'].forEach(a =>
     sh.getRange(a).setFontWeight('bold').setBackground('#1e3a5f').setFontColor('#ffffff'));
@@ -2932,7 +3112,7 @@ function buildDashboard() {
   sh.setHiddenGridlines(true);
   sh.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule().whenNumberLessThan(0).setFontColor('#b91c1c')
-      .setRanges([sh.getRange('H8'), sh.getRange('D43:D47'), sh.getRange('D52:D59')]).build(),
+      .setRanges([sh.getRange('H8'), sh.getRange('D43:D47'), sh.getRange('D52:D59'), sh.getRange('D120:D127')]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND(ISNUMBER($F11),$B11>$F11)').setFontColor('#b91c1c').setBold(true)
       .setRanges([sh.getRange('B11:B30')]).build()
   ]);

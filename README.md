@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.18)
+# Kakeibo Family Expense Tracker (Android, v2.19)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -29,20 +29,23 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 16. [Reports: trends, a custom range, and the entries behind a category](#reports-trends-a-custom-range-and-the-entries-behind-a-category)
 17. [Loans and lending](#loans-and-lending)
 18. [Bills and committees](#bills-and-committees)
-19. [Export and print](#export-and-print)
-20. [Personal allowances](#personal-allowances)
-21. [Voice entry](#voice-entry)
-22. [Zakat calculator](#zakat-calculator)
-23. [Payment mode groups](#payment-mode-groups)
-24. [Check connection](#check-connection)
-25. [Offline behaviour](#offline-behaviour)
-26. [Customising](#customising)
-27. [Updating](#updating)
-28. [Troubleshooting](#troubleshooting)
-29. [Limits and known limitations](#limits-and-known-limitations)
-30. [API reference](#api-reference)
-31. [Testing checklist](#testing-checklist)
-32. [Automated tests](#automated-tests)
+19. [Moving money between funds](#moving-money-between-funds)
+20. [Evening reminder](#evening-reminder)
+21. [Personal allowances on the Dashboard](#personal-allowances-on-the-dashboard)
+22. [Export and print](#export-and-print)
+23. [Personal allowances](#personal-allowances)
+24. [Voice entry](#voice-entry)
+25. [Zakat calculator](#zakat-calculator)
+26. [Payment mode groups](#payment-mode-groups)
+27. [Check connection](#check-connection)
+28. [Offline behaviour](#offline-behaviour)
+29. [Customising](#customising)
+30. [Updating](#updating)
+31. [Troubleshooting](#troubleshooting)
+32. [Limits and known limitations](#limits-and-known-limitations)
+33. [API reference](#api-reference)
+34. [Testing checklist](#testing-checklist)
+35. [Automated tests](#automated-tests)
 
 ---
 
@@ -71,7 +74,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 977 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1032 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -189,7 +192,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.18"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.19"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -369,6 +372,15 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 4. Upload the **ten** app files to GitHub, replacing the old ones (no new file this time). The service worker cache is now `expense-app-v21`.
 5. Open the app online on each phone. **Check connection** should show script version 2.18. Funds has **Bills and committees**, the Reflect tab has **Past reflections**, and the Zakat calculator has **From your Loans**. After the next upload, phones that already have the app open show **A new version of the app is ready. Reload**.
 6. In the sheet, choose **Expense Tracker > Rebuild the dashboard**. The Kakeibo split labels are now plain text, which fixes `#NAME?` in the Type column if your Dashboard was built by an older version.
+
+### From version 2.18 to 2.19
+
+1. Paste the new `Code.gs`, save, and run **setup**. It adds one row to the **Settings** tab (A7:B7, *Evening reminder email to log expenses*, set to **No**). Your entries are not changed.
+2. Run **installTriggers** once. It adds a daily job around 9pm (`sendLoggingNudge`) next to the existing ones. The job does nothing until you set Settings B7 to **Yes**.
+3. **Deploy > Manage deployments > pencil > New version > Deploy.**
+4. Upload the **ten** app files to GitHub, replacing the old ones. The service worker cache is now `expense-app-v22`.
+5. Open the app online on each phone. **Check connection** should show script version 2.19, and Funds has **Move money between funds**.
+6. In the sheet, choose **Expense Tracker > Rebuild the dashboard** to add the **Personal allowances** table (rows 118 to 138).
 
 ---
 
@@ -936,6 +948,31 @@ Marking a month **paid** only records the payment here. It **never adds an expen
 
 ---
 
+## Moving money between funds
+
+Open **Funds**, choose **Move money between funds** (or tap **Move money** on the all-funds view or on a fund). Pick the fund the money comes **From** and the fund it goes **To**, type the amount, check the date, add a note if you like, and tap **Move the money**. For example, 3,000 from Zakat to Hajj.
+
+- **It is not spending and not new saving.** A transfer is two rows in the `Expenses` tab (one minus in the first fund's category, one plus in the second's) that add up to zero. Reports, the Kakeibo split, *Invested / saved*, allowances and Zakat paid never count it, and both fund balances move at once.
+- **No double transfers.** Every transfer has its own id; if the phone retries after a bad connection, the money still moves only once.
+- **It needs the internet** (the balance has to be checked), so it is not queued like an expense. If you are offline it says so and nothing is moved.
+- **Not enough money:** you cannot move more than the first fund holds.
+- **Undo:** the person who made a transfer can undo it from the list on the same screen, as long as the second fund still holds the money. The two rows are removed together.
+- **History** and fund statements show the rows marked *Transfer*, without Edit or Delete (a single row cannot be changed on its own). Making and undoing a transfer are written to the `Audit` tab.
+
+---
+
+## Evening reminder
+
+Set **Settings B7** to **Yes** to get an email at about 9pm to anyone who has not logged anything that day (recurring rows and transfers do not count). It is sent once a day, only to people who have an email address in the sheet, and it is off by default. After pasting a new `Code.gs` run **installTriggers** once to add the 9pm job. Mobile apps cannot reliably send timed notifications while closed, so this is an email, not a phone notification.
+
+---
+
+## Personal allowances on the Dashboard
+
+The Dashboard now has a **Personal allowances** table (rows 118 to 127): each person's monthly allowance, what they have spent this month, what is left, and the percentage used (red when over). It uses the same rule as the app: that person's entries, not Savings, not a fixed-cost category, and not in their excluded list (Settings S:U). A small grey helper grid (rows 131 to 138) does the sums. Run **Expense Tracker > Rebuild the dashboard** to add it.
+
+---
+
 ## Export and print
 
 Every report can leave the app in three ways: **Print / Save as PDF**, **Download CSV**, and **Share CSV**. Each report ends with these buttons, and History has an **Export entries** panel for any dates.
@@ -1083,6 +1120,8 @@ The **Result** box updates as you type, before you save: gold and silver values,
 ---
 
 ## Payment mode groups
+
+**Dashboard table.** The *Payment group* table on the Dashboard adds up this month's spending for each group. Each payment mode is worked out on its own row in a small helper table at the bottom of the Dashboard (rows 75 to 115, grey text), and a group is the sum of its modes. Anything not in a group, or paid with a name that is not in your payment list (for example *Easypaisa* when your list says *Telecom Wallets*), goes into the last row, *Other*, and a red note under it names those modes. After pasting a new `Code.gs`, choose **Expense Tracker > Rebuild the dashboard** to refresh it.
 
 Payment modes are kept in **groups**, in `Settings`: column **J** is the mode and column **K** is its group.
 
@@ -1356,7 +1395,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.18"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.19"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1451,10 +1490,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **977 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1032 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the twenty-two suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the twenty-four suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

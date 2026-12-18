@@ -24,6 +24,8 @@ const suites = [
   ['test_household_voice_app.js', 'App: allowance banner and report, everyone\'s entries, the microphone'],
   ['test_export_app.js',       'App: print / PDF, CSV and share buttons, and the History range export'],
   ['test_loans_app.js',        'App: the Loans screen (add, repay, settle, edit, delete, others\' loans, offline, Urdu)'],
+  ['test_transfers.js',        'Transfers between funds, the evening reminder email'],
+  ['test_transfers_app.js',    'App: the Move money screen, History labels'],
   ['test_bills_app.js',        'App: the Bills screen, upcoming list, past reflections, update notice, Zakat from loans'],
   ['test_insights_app.js',     'App: category drill-down, Trends and Custom range reports'],
   ['test_limits_bio_urdu.js',  'App: category limits, fingerprint lock, Urdu'],
