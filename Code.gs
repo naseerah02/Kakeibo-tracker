@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.15';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.17';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -186,6 +186,11 @@ function setup() {
   // Personal allowances (pocket money): S person, T monthly amount, U categories that do not count. Blank = no allowance.
   if (!String(st.getRange('S1').getValue())) {
     st.getRange('S1:U1').setValues([['Person (allowance)', 'Monthly allowance (PKR)', 'Not counted: categories (comma separated)']]).setFontWeight('bold');
+  }
+  // Whether new loans (the Loans tab) are visible to everyone by default. Each loan can override it.
+  if (!String(st.getRange('A6').getValue())) {
+    st.getRange('A6:B6').setValues([['New loans are visible to everyone by default (Yes or No)', 'Yes']]);
+    st.getRange('B6').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No'], true).setAllowInvalid(false).build());
   }
   // Whether the app shows everyone's entries (read-only) and everyone's allowance figures.
   if (!String(st.getRange('A5').getValue())) {
@@ -443,6 +448,14 @@ function routeAction_(p) {
     case 'recent': return recentEntries_(auth);
     case 'household': return householdHistory_(p, auth);
     case 'export_entries': return exportEntries_(p, auth);
+    case 'range_report': return rangeReport_(p, auth);
+    case 'category_entries': return categoryEntries_(p, auth);
+    case 'trends': return trendsReport_(p, auth);
+    case 'loans_list': return loansList_(auth);
+    case 'loan_save': return loanSave_(p, auth);
+    case 'loan_repay': return loanRepay_(p, auth);
+    case 'loan_delete': return loanDelete_(p, auth);
+    case 'loan_payment_delete': return loanPaymentDelete_(p, auth);
     case 'update': return updateEntry_(p, auth);
     case 'delete': return deleteEntry_(p, auth);
     case 'summary': return summaryFor_(p);
@@ -473,6 +486,7 @@ function configFor_(auth) {
     payments: cfg.payments,
     paymentGroups: cfg.paymentGroups,
     householdHistory: cfg.householdHistory,
+    loansDefaultShared: cfg.loansDefaultShared,
     lockSeconds: LOCK_SECONDS,
     warnAt: cfg.warnAt,
     funds: cfg.funds.map(function (f) { return { name: f.name, category: f.category }; }),
@@ -1155,6 +1169,7 @@ function fundReminderHtml_(t) {
  * at 7 days and on the day. The last reminder sent is noted in Settings column P so nothing is sent twice.
  */
 function checkFundReminders() {
+  try { checkLoanReminders_(); } catch (e) { Logger.log('Loan reminders failed: ' + e.message); }
   if (!getSummaryEmails_().length) { Logger.log('No summary email in Settings!B2, so no fund reminders were sent.'); return; }
   const today = today_(), cfg = getConfig_();
   const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
@@ -1730,6 +1745,305 @@ function mergePaymentMode() {
 }
 
 // ======================================================================
+// Insights: a custom date range, the entries behind a category, and trends
+// ======================================================================
+// Spending here means the same as in the year report: fixed-cost categories and Savings entries are counted apart.
+
+const RANGE_MAX_DAYS = 1830;   // about five years
+const DRILL_MAX = 300;         // the most entries listed behind one category
+
+function dayAdd_(ds, n) {
+  const d = new Date(Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10) + n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
+/** Spending between two dates (inclusive), added up in the ways the report shows it. */
+function rangeAgg_(rows, cfg, from, to) {
+  const a = { spent: 0, fixedPaid: 0, savingsPaid: 0, count: 0, byType: { Needs: 0, Wants: 0, Culture: 0, Extra: 0 }, cats: {}, people: {}, peopleLabel: {}, pays: {}, daily: {}, monthly: {}, biggest: null };
+  rows.forEach(function (r) {
+    if (r.ds < from || r.ds > to) return;
+    if (r.type === 'Savings') { a.savingsPaid += r.amt; return; }
+    if (cfg.fixed.indexOf(r.cat) !== -1) { a.fixedPaid += r.amt; return; }
+    a.spent += r.amt; a.count++;
+    a.byType[a.byType.hasOwnProperty(r.type) ? r.type : 'Extra'] += r.amt;
+    a.cats[r.cat] = (a.cats[r.cat] || 0) + r.amt;
+    const who = r.person || 'Unknown', how = r.pay || 'Other', pk = plainKey_(who);   // "Sara" and "SARA " are one person
+    if (!a.peopleLabel[pk]) a.peopleLabel[pk] = who;
+    a.people[pk] = (a.people[pk] || 0) + r.amt; a.pays[how] = (a.pays[how] || 0) + r.amt;
+    a.daily[r.ds] = (a.daily[r.ds] || 0) + r.amt; a.monthly[r.ds.slice(0, 7)] = (a.monthly[r.ds.slice(0, 7)] || 0) + r.amt;
+    if (!a.biggest || r.amt > a.biggest.amount) a.biggest = { amount: Math.round(r.amt), date: r.ds, category: r.cat, remarks: r.rem, person: r.person };
+  });
+  return a;
+}
+
+/** A report for any two dates: totals, where it went, who and how, a daily or monthly series, and the period just before it for comparison. */
+function rangeReport_(p, auth) {
+  const from = cleanDate_(p.from), to = cleanDate_(p.to);
+  if (!from || !to) return { ok: false, error: 'Invalid date' };
+  if (from > to) return { ok: false, error: 'Invalid range' };
+  const days = daysBetween_(from, to) + 1;
+  if (days > RANGE_MAX_DAYS) return { ok: false, error: 'Range too long' };
+  const cfg = getConfig_(), rows = readExpenses_(), today = today_(), agg = rangeAgg_(rows, cfg, from, to), rnd = function (n) { return Math.round(n); };
+  const elapsed = from > today ? 0 : daysBetween_(from, to < today ? to : today) + 1;   // a range that runs into the future is averaged over the days so far
+  const rank = function (o, key, top) {
+    const list = Object.keys(o).map(function (k) { const x = { amount: rnd(o[k]) }; x[key] = k; return x; }).sort(function (x, y) { return y.amount - x.amount; });
+    return top ? list.slice(0, top) : list;
+  };
+  const groupOf = {};
+  cfg.paymentGroups.forEach(function (g) { g.modes.forEach(function (m) { groupOf[norm_(m.name)] = g.group; }); });
+  const byGroup = {};
+  Object.keys(agg.pays).forEach(function (mode) { const g = groupOf[norm_(mode)] || 'Other'; byGroup[g] = (byGroup[g] || 0) + agg.pays[mode]; });
+  const cats = rank(agg.cats, 'category', 15).map(function (c) { return { category: c.category, amount: c.amount, pct: agg.spent > 0 ? rnd(c.amount / agg.spent * 100) : 0 }; });
+  const series = days <= 62 ? { kind: 'daily', points: [] } : { kind: 'monthly', points: [] };
+  if (series.kind === 'daily') { for (let i = 0; i < days; i++) { const d = dayAdd_(from, i); series.points.push({ key: d, spent: rnd(agg.daily[d] || 0) }); } }
+  else { let m = from.slice(0, 7); const last = to.slice(0, 7); while (m <= last) { series.points.push({ key: m, spent: rnd(agg.monthly[m] || 0) }); const y = +m.slice(0, 4), mo = +m.slice(5, 7); m = mo === 12 ? (y + 1) + '-01' : y + '-' + ('0' + (mo + 1)).slice(-2); } }
+  const pFrom = dayAdd_(from, -days), pTo = dayAdd_(from, -1), prev = rangeAgg_(rows, cfg, pFrom, pTo);
+  return { ok: true, v: 1, from: from, to: to, days: days, elapsed: elapsed,
+           stats: { spent: rnd(agg.spent), fixedPaid: rnd(agg.fixedPaid), savingsPaid: rnd(agg.savingsPaid), count: agg.count, avgPerDay: elapsed ? rnd(agg.spent / elapsed) : 0, avgPerEntry: agg.count ? rnd(agg.spent / agg.count) : 0 },
+           byType: { Needs: rnd(agg.byType.Needs), Wants: rnd(agg.byType.Wants), Culture: rnd(agg.byType.Culture), Extra: rnd(agg.byType.Extra) },
+           categories: cats, people: rank(Object.keys(agg.people).reduce(function (o, k) { o[agg.peopleLabel[k]] = agg.people[k]; return o; }, {}), 'person'), payGroups: rank(byGroup, 'group'), payments: rank(agg.pays, 'mode', 10),
+           series: series, biggest: agg.biggest, prev: { from: pFrom, to: pTo, spent: rnd(prev.spent) } };
+}
+
+/**
+ * The entries behind one category between two dates, newest first. scope "all" is everyone's (as the totals in a report are), but when
+ * Settings B5 is No only your own are listed (limitedToMine says so). At most DRILL_MAX are listed; total and count cover all of them.
+ */
+function categoryEntries_(p, auth) {
+  const from = cleanDate_(p.from), to = cleanDate_(p.to), cat = plainKey_(p.category);
+  if (!cat) return { ok: false, error: 'Invalid category' };
+  if (!from || !to) return { ok: false, error: 'Invalid date' };
+  if (from > to) return { ok: false, error: 'Invalid range' };
+  const everyone = p.scope !== 'mine' && getConfig_().householdHistory, limited = p.scope !== 'mine' && !everyone;
+  const list = allEntries_(auth).filter(function (e) { return plainKey_(e.category) === cat && e.date >= from && e.date <= to && (everyone || e.mine); });
+  list.sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); });
+  const total = list.reduce(function (s2, e) { return s2 + e.amount; }, 0);
+  return { ok: true, v: 1, category: String(p.category), from: from, to: to, scope: everyone ? 'all' : 'mine', limitedToMine: limited, entries: list.slice(0, DRILL_MAX), count: list.length, total: Math.round(total), truncated: list.length > DRILL_MAX, limit: DRILL_MAX };
+}
+
+/** Spending month by month for the last N months (3 to 24), by category or by person: the top 8 and the rest together as "Other". */
+function trendsReport_(p, auth) {
+  const months = Math.min(24, Math.max(3, parseInt(p.months, 10) || 6)), by = p.by === 'person' ? 'person' : 'category';
+  const includeFixed = p.includeFixed === true || String(p.includeFixed).toLowerCase() === 'true';
+  const cfg = getConfig_(), today = today_(), keys = [];
+  let y = +today.slice(0, 4), m = +today.slice(5, 7);
+  for (let i = 0; i < months; i++) { keys.unshift(y + '-' + ('0' + m).slice(-2)); m--; if (m === 0) { m = 12; y--; } }
+  const idx = {}; keys.forEach(function (k, i) { idx[k] = i; });
+  const limited = by === 'person' && !cfg.householdHistory, me = plainKey_(auth.person), table = {}, label = {};
+  readExpenses_().forEach(function (r) {
+    const i = idx[r.ds.slice(0, 7)];
+    if (i === undefined || r.type === 'Savings' || (!includeFixed && cfg.fixed.indexOf(r.cat) !== -1)) return;
+    const name = by === 'person' ? (r.person || 'Unknown') : r.cat, k = plainKey_(name);
+    if (limited && k !== me) return;
+    if (!label[k]) { label[k] = name; table[k] = keys.map(function () { return 0; }); }
+    table[k][i] += r.amt;
+  });
+  const rnd = function (n) { return Math.round(n); };
+  let rows = Object.keys(table).map(function (k) { const v = table[k].map(rnd), t = v.reduce(function (s2, x) { return s2 + x; }, 0); return { name: label[k], values: v, total: t }; })
+    .filter(function (r) { return r.total > 0; }).sort(function (a, b) { return b.total - a.total; });
+  const totals = keys.map(function (k, i) { return rows.reduce(function (s2, r) { return s2 + r.values[i]; }, 0); });
+  let other = false;
+  if (rows.length > 8) {
+    const rest = rows.slice(8), o = { name: 'Other', other: true, values: keys.map(function (k, i) { return rest.reduce(function (s2, r) { return s2 + r.values[i]; }, 0); }), total: 0 };
+    o.total = o.values.reduce(function (s2, x) { return s2 + x; }, 0); rows = rows.slice(0, 8).concat([o]); other = true;
+  }
+  return { ok: true, v: 1, by: by, months: keys, rows: rows, totals: totals, grandTotal: totals.reduce(function (s2, x) { return s2 + x; }, 0), includeFixed: includeFixed, other: other, limitedToMine: limited };
+}
+
+// ======================================================================
+// Loans and lending
+// ======================================================================
+// Two tabs, made on first use: Loans (one row for each loan) and LoanPayments (one row for each repayment).
+// A loan is money you LENT (it is owed to you) or BORROWED (you owe it). It is kept apart from your spending, so it never changes a budget.
+// Each loan is visible to its owner, and to everyone only if "visible to everyone" is Yes. Only the owner can change it.
+
+const LOANS = 'Loans', LOAN_PAYMENTS = 'LoanPayments', LOAN_MAX = 2000;
+const LOAN_HEADERS = ['ID', 'Direction', 'Person', 'Amount', 'Date', 'Due date', 'Notes', 'Visible to everyone', 'Owner', 'Created', 'Last reminder'];
+const LOAN_PAY_HEADERS = ['ID', 'Loan ID', 'Date', 'Amount', 'Note', 'Recorded by'];
+const LOAN_MILESTONES = [7, 1, 0];     // days before the due date a reminder goes out; overdue reminders go after 7 and 30 days
+
+function ensureLoanSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let a = ss.getSheetByName(LOANS), b = ss.getSheetByName(LOAN_PAYMENTS);
+  if (!a) { a = ss.insertSheet(LOANS); a.getRange(1, 1, 1, LOAN_HEADERS.length).setValues([LOAN_HEADERS]).setFontWeight('bold'); }
+  if (!b) { b = ss.insertSheet(LOAN_PAYMENTS); b.getRange(1, 1, 1, LOAN_PAY_HEADERS.length).setValues([LOAN_PAY_HEADERS]).setFontWeight('bold'); }
+  return { loans: a, pays: b };
+}
+
+function loanDate_(v) { return v instanceof Date ? dayStr_(v) : (cleanDate_(v) || ''); }
+function loanNum_(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+
+/** Every loan and repayment in the sheet as plain objects (with their sheet rows, for editing). */
+function readLoans_() {
+  const sh = ensureLoanSheets_(), loans = [], pays = [];
+  if (sh.loans.getLastRow() > 1) sh.loans.getRange(2, 1, sh.loans.getLastRow() - 1, LOAN_HEADERS.length).getValues().forEach(function (r, i) {
+    if (!String(r[0] || '').trim()) return;
+    loans.push({ row: i + 2, id: String(r[0]), direction: String(r[1]).toLowerCase() === 'borrowed' ? 'borrowed' : 'lent', person: String(r[2] || ''), amount: loanNum_(r[3]), date: loanDate_(r[4]), due: loanDate_(r[5]),
+                 notes: String(r[6] || ''), shared: String(r[7]).trim().toLowerCase() === 'yes', owner: String(r[8] || ''), created: loanDate_(r[9]), lastReminder: String(r[10] || '') });
+  });
+  if (sh.pays.getLastRow() > 1) sh.pays.getRange(2, 1, sh.pays.getLastRow() - 1, LOAN_PAY_HEADERS.length).getValues().forEach(function (r, i) {
+    if (!String(r[0] || '').trim()) return;
+    pays.push({ row: i + 2, id: String(r[0]), loanId: String(r[1]), date: loanDate_(r[2]), amount: loanNum_(r[3]), note: String(r[4] || ''), by: String(r[5] || '') });
+  });
+  return { loans: loans, pays: pays };
+}
+
+/** One loan as the app sees it: what has been repaid, what is outstanding, and its status (settled, overdue or open). */
+function loanView_(loan, pays, today, auth) {
+  const mine = pays.filter(function (x) { return x.loanId === loan.id; }).sort(function (a, b) { return (a.date + a.row).localeCompare(b.date + b.row); });
+  const repaid = loanNum_(mine.reduce(function (s2, x) { return s2 + x.amount; }, 0)), outstanding = loanNum_(loan.amount - repaid);
+  const settled = outstanding <= 0.005;
+  const daysToDue = loan.due ? daysBetween_(today, loan.due) : null;
+  return { id: loan.id, direction: loan.direction, person: loan.person, amount: loan.amount, date: loan.date, due: loan.due, notes: loan.notes, shared: loan.shared, owner: loan.owner,
+           mine: plainKey_(loan.owner) === plainKey_(auth.person), repaid: repaid, outstanding: settled ? 0 : outstanding,
+           status: settled ? 'settled' : (daysToDue !== null && daysToDue < 0 ? 'overdue' : 'open'), daysToDue: settled ? null : daysToDue,
+           payments: mine.map(function (x) { return { id: x.id, date: x.date, amount: x.amount, note: x.note, by: x.by }; }) };
+}
+
+function loanTotals_(views) {
+  const open = views.filter(function (v) { return v.status !== 'settled'; });
+  const sum = function (dir) { return loanNum_(open.filter(function (v) { return v.direction === dir; }).reduce(function (s2, v) { return s2 + v.outstanding; }, 0)); };
+  return { owedToYou: sum('lent'), youOwe: sum('borrowed'), overdue: open.filter(function (v) { return v.status === 'overdue'; }).length,
+           dueSoon: open.filter(function (v) { return v.status === 'open' && v.daysToDue !== null && v.daysToDue <= 7; }).length, open: open.length, settled: views.length - open.length };
+}
+
+function loanVisible_(loan, auth) { return loan.shared || plainKey_(loan.owner) === plainKey_(auth.person); }
+
+/** Overdue first, then those due soonest, then the rest newest first, settled loans last. */
+function loanSort_(a, b) {
+  const rank = function (v) { return v.status === 'overdue' ? 0 : v.status === 'open' && v.due ? 1 : v.status === 'open' ? 2 : 3; };
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
+  if (rank(a) <= 1) return (a.due || '').localeCompare(b.due || '');
+  return b.date.localeCompare(a.date);
+}
+
+function loansList_(auth) {
+  const data = readLoans_(), today = today_();
+  const views = data.loans.filter(function (l) { return loanVisible_(l, auth); }).map(function (l) { return loanView_(l, data.pays, today, auth); }).sort(loanSort_);
+  return { ok: true, v: 1, today: today, loans: views, totals: loanTotals_(views), defaultShared: getConfig_().loansDefaultShared };
+}
+
+function loanReply_(loanId, auth) {
+  const data = readLoans_(), today = today_(), l = data.loans.filter(function (x) { return x.id === loanId; })[0];
+  const views = data.loans.filter(function (x) { return loanVisible_(x, auth); }).map(function (x) { return loanView_(x, data.pays, today, auth); });
+  return { ok: true, loan: l ? loanView_(l, data.pays, today, auth) : null, totals: loanTotals_(views) };
+}
+
+/** Adds a loan, or changes one of your own (p.id). */
+function loanSave_(p, auth) {
+  const direction = p.direction === 'borrowed' ? 'borrowed' : (p.direction === 'lent' ? 'lent' : '');
+  const person = String(p.person || '').trim().slice(0, 60), amount = loanNum_(zakatParse_(p.amount)), notes = String(p.notes || '').trim().slice(0, 200);
+  if (!direction || !person) return { ok: false, error: 'Invalid loan' };
+  if (!(amount > 0) || amount >= 1e11) return { ok: false, error: 'Invalid amount' };
+  const date = cleanDate_(p.date || today_()), due = String(p.due || '').trim() ? cleanDate_(p.due) : '';
+  if (!date || due === null) return { ok: false, error: 'Invalid date' };
+  if (due && due < date) return { ok: false, error: 'Invalid due date' };
+  const shared = p.shared === undefined || p.shared === null ? getConfig_().loansDefaultShared : (p.shared === true || String(p.shared).toLowerCase() === 'true' || String(p.shared).toLowerCase() === 'yes');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureLoanSheets_(), data = readLoans_();
+    if (p.id) {
+      const l = data.loans.filter(function (x) { return x.id === String(p.id); })[0];
+      if (!l || !loanVisible_(l, auth)) return { ok: false, error: 'Loan not found' };   // a private loan does not even show that it exists
+      if (plainKey_(l.owner) !== plainKey_(auth.person)) return { ok: false, error: 'Not your loan' };
+      const repaid = data.pays.filter(function (x) { return x.loanId === l.id; }).reduce(function (s2, x) { return s2 + x.amount; }, 0);
+      if (amount + 0.005 < repaid) return { ok: false, error: 'Amount is less than already repaid' };
+      sh.loans.getRange(l.row, 2, 1, 8).setValues([[direction === 'borrowed' ? 'Borrowed' : 'Lent', person, amount, date, due, notes, shared ? 'Yes' : 'No', l.owner]]);
+      audit_(auth.person, 'loan changed', person + ' ' + amount);
+      return loanReply_(l.id, auth);
+    }
+    if (data.loans.length >= LOAN_MAX) return { ok: false, error: 'Too many loans' };
+    const id = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    sh.loans.appendRow([id, direction === 'borrowed' ? 'Borrowed' : 'Lent', person, amount, date, due, notes, shared ? 'Yes' : 'No', auth.person, today_(), '']);
+    audit_(auth.person, 'loan added', (direction === 'borrowed' ? 'borrowed from ' : 'lent to ') + person + ' ' + amount);
+    return loanReply_(id, auth);
+  } finally { lock.releaseLock(); }
+}
+
+/** A repayment on one of your loans. It cannot be more than is outstanding. */
+function loanRepay_(p, auth) {
+  const amount = loanNum_(zakatParse_(p.amount)), date = cleanDate_(p.date || today_());
+  if (!(amount > 0)) return { ok: false, error: 'Invalid amount' };
+  if (!date) return { ok: false, error: 'Invalid date' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureLoanSheets_(), data = readLoans_(), l = data.loans.filter(function (x) { return x.id === String(p.id); })[0];
+    if (!l || !loanVisible_(l, auth)) return { ok: false, error: 'Loan not found' };
+    if (plainKey_(l.owner) !== plainKey_(auth.person)) return { ok: false, error: 'Not your loan' };
+    const out = loanView_(l, data.pays, today_(), auth).outstanding;
+    if (amount > out + 0.005) return { ok: false, error: 'More than is outstanding' };
+    sh.pays.appendRow([Utilities.getUuid().replace(/-/g, '').slice(0, 8), l.id, date, amount, String(p.note || '').trim().slice(0, 200), auth.person]);
+    audit_(auth.person, 'loan repayment', l.person + ' ' + amount);
+    return loanReply_(l.id, auth);
+  } finally { lock.releaseLock(); }
+}
+
+function loanDelete_(p, auth) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureLoanSheets_(), data = readLoans_(), l = data.loans.filter(function (x) { return x.id === String(p.id); })[0];
+    if (!l || !loanVisible_(l, auth)) return { ok: false, error: 'Loan not found' };
+    if (plainKey_(l.owner) !== plainKey_(auth.person)) return { ok: false, error: 'Not your loan' };
+    data.pays.filter(function (x) { return x.loanId === l.id; }).map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { sh.pays.deleteRow(r); });
+    sh.loans.deleteRow(l.row);
+    audit_(auth.person, 'loan deleted', l.person + ' ' + l.amount);
+    return Object.assign(loanReply_(l.id, auth), { loan: null, deleted: l.id });
+  } finally { lock.releaseLock(); }
+}
+
+/** Takes back one repayment (a mistake) from one of your loans. */
+function loanPaymentDelete_(p, auth) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureLoanSheets_(), data = readLoans_(), x = data.pays.filter(function (y) { return y.id === String(p.id); })[0];
+    if (!x) return { ok: false, error: 'Repayment not found' };
+    const l = data.loans.filter(function (y) { return y.id === x.loanId; })[0];
+    if (!l || !loanVisible_(l, auth)) return { ok: false, error: 'Repayment not found' };
+    if (plainKey_(l.owner) !== plainKey_(auth.person)) return { ok: false, error: 'Not your loan' };
+    sh.pays.deleteRow(x.row);
+    audit_(auth.person, 'loan repayment removed', l.person + ' ' + x.amount);
+    return loanReply_(l.id, auth);
+  } finally { lock.releaseLock(); }
+}
+
+/** The email address of a person in Settings (H name, I email), or ''. */
+function personEmail_(name) {
+  const rows = getConfig_().people || [];
+  for (let i = 0; i < rows.length; i++) if (plainKey_(rows[i].name) === plainKey_(name) && String(rows[i].email || '').indexOf('@') > 0) return String(rows[i].email).trim();
+  return '';
+}
+
+/**
+ * Part of the daily job: a loan with a due date reminds its owner (by email, to the owner only) 7 days before, 1 day before, on the day,
+ * and 7 and 30 days after it is overdue. Each reminder goes out once. Settled loans are never mentioned.
+ */
+function checkLoanReminders_() {
+  const sh = ensureLoanSheets_(), data = readLoans_(), today = today_();
+  data.loans.forEach(function (l) {
+    const v = loanView_(l, data.pays, today, { person: '' });
+    if (v.status === 'settled' || !l.due) return;
+    const d = v.daysToDue;
+    let key = '';
+    if (d < 0) { if (-d >= 30) key = 'o30'; else if (-d >= 7) key = 'o7'; }
+    else LOAN_MILESTONES.forEach(function (m) { if (d <= m) key = 'd' + m; });
+    if (!key || l.lastReminder === key + '|' + l.due) return;
+    if (key === 'o7' && l.lastReminder === 'o30|' + l.due) return;
+    const to = personEmail_(l.owner);
+    if (!to) return;
+    const what = l.direction === 'lent' ? 'You lent ' + money_(l.amount) + ' to ' + l.person : 'You borrowed ' + money_(l.amount) + ' from ' + l.person;
+    const when = d < 0 ? 'was due ' + (-d) + ' day' + (-d === 1 ? '' : 's') + ' ago' : d === 0 ? 'is due today' : 'is due in ' + d + ' day' + (d === 1 ? '' : 's') + ' (' + fmtDate_(l.due) + ')';
+    const esc2 = function (x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+    MailApp.sendEmail({ to: to, subject: 'Loan reminder: ' + l.person + ' ' + (d < 0 ? 'is overdue' : d === 0 ? 'is due today' : 'due in ' + d + ' day' + (d === 1 ? '' : 's')), name: 'Family Expense Tracker',
+      htmlBody: '<p>' + esc2(what) + '. The loan ' + when + '.</p><p>Still outstanding: <b>' + money_(v.outstanding) + '</b>' + (l.notes ? '<br>Note: ' + esc2(l.notes) : '') + '</p>' });
+    sh.loans.getRange(l.row, 11).setValue(key + '|' + l.due);
+  });
+}
+
+// ======================================================================
 // Older payment names
 // ======================================================================
 
@@ -1926,12 +2240,13 @@ function personalAllowances_(rows, ym, cfg) {
 function scopeAllowances_(res, p) {
   try {
     if (!res || !p.__auth) return res;
-    const hasB = res.budget && res.budget.allowances && res.budget.allowances.length, hasA = res.allowances && res.allowances.length;
-    if (!hasB && !hasA) return res;
+    const hasB = res.budget && res.budget.allowances && res.budget.allowances.length, hasA = res.allowances && res.allowances.length, hasP = res.people && res.people.length;
+    if (!hasB && !hasA && !hasP) return res;
     if (getConfig_().householdHistory) return res;
     const mine = function (list) { return list.filter(function (a) { return plainKey_(a.person) === plainKey_(p.__auth.person); }); };
     if (hasB) res.budget.allowances = mine(res.budget.allowances);
     if (hasA) res.allowances = mine(res.allowances);
+    if (hasP) { res.people = mine(res.people); res.limitedToMine = true; }
   } catch (e) { /* leaves the response as it is */ }
   return res;
 }
@@ -2017,6 +2332,7 @@ function getConfig_() {
     fixed: catRows.filter(function (r) { return String(r[2]).trim().toLowerCase() === 'yes'; }).map(function (r) { return String(r[0]); }),
     householdHistory: String(st.getRange('B5').getValue()).trim().toLowerCase() !== 'no',   // Settings B5: show everyone's entries in the app
     allowances: readAllowances_(st),
+    loansDefaultShared: String(st.getRange('B6').getValue()).trim().toLowerCase() !== 'no',   // Settings B6: new loans are visible to everyone by default
     payments: groupedPayments.flatMap(function (g) { return g.modes.map(function (m) { return m.name; }); }),   // names, in group order
     paymentGroups: groupedPayments,                                                                              // [{ group, modes: [{ name, note }] }]
     people: st.getRange('H2:I20').getValues()

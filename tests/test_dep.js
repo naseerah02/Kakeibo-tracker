@@ -129,7 +129,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
 
   // ===== Reports: the year report and the monthly scorecard =====
   d.querySelector('[data-tab=month]').click(); await sleep(150);
-  ok(d.querySelector('[data-tab=month]').textContent==='Reports'&&d.querySelector('label[for=monPeriod]').textContent==='Report'&&Array.from($('monPeriod').options).map(o=>o.textContent).join('|')==='This month|Last month|2 months ago|This year|Last year','the tab is now "Reports", with This year and Last year next to the months');
+  ok(d.querySelector('[data-tab=month]').textContent==='Reports'&&d.querySelector('label[for=monPeriod]').textContent==='Report'&&Array.from($('monPeriod').options).map(o=>o.textContent).join('|')==='This month|Last month|2 months ago|This year|Last year|Trends|Custom range','the tab is now "Reports", with This year, Last year, Trends and Custom range next to the months');
   $('monPeriod').value='3'; $('monPeriod').dispatchEvent(new w.Event('change')); await until(()=>$('monBody').textContent.includes('Scorecard'));
   const Y=now.getFullYear(), yt=()=>$('monBody').textContent.replace(/\s+/g,' ').trim();
   ok(S.yrCalls[S.yrCalls.length-1]===Y&&yt().includes('Year '+Y),'"This year" asks for the current year');
