@@ -51,10 +51,10 @@ const live=()=>drive.files.filter(f=>!f.trashed);
 
 // ---- the ping and the health check
 const ping=JSON.parse(doGet().getContent());
-ok(ping.ok===true&&ping.version==='2.18'&&Object.keys(ping).sort().join()==='message,ok,version','the ping says the script is running and its version, and nothing private ('+Object.keys(ping)+')');
+ok(ping.ok===true&&ping.version==='2.19'&&Object.keys(ping).sort().join()==='message,ok,version','the ping says the script is running and its version, and nothing private ('+Object.keys(ping)+')');
 ok(post({action:'health'}).error==='Not authorised','the health check needs a signed-in phone');
 let h=post({action:'health',token:TOKEN});
-ok(h.ok&&h.version==='2.18'&&h.tz==='UTC'&&h.expenseRows===3&&h.emailQuota===87&&h.lastBackup===null&&h.missingTabs.length===0,'health: version, time zone, 3 expense rows, email quota, no backup yet, no missing tab');
+ok(h.ok&&h.version==='2.19'&&h.tz==='UTC'&&h.expenseRows===3&&h.emailQuota===87&&h.lastBackup===null&&h.missingTabs.length===0,'health: version, time zone, 3 expense rows, email quota, no backup yet, no missing tab');
 ok(h.payments&&h.payments.entriesNotInList===0&&h.payments.modes.length===0,'the health check also counts entries whose payment mode is not in the list (none here)');
 ok(Object.values(h.triggers).every(v=>v===false)&&Object.keys(h.triggers).join()==='runRecurring,checkFundReminders,sendWeeklySummary,sendMonthlySummary,runBackup','before installing, none of the five scheduled jobs exist');
 delete sheets.Dashboard; ok(post({action:'health',token:TOKEN}).missingTabs.join()==='Dashboard','a missing tab is named'); sheets.Dashboard=sheet([[]]);
@@ -62,8 +62,8 @@ delete sheets.Dashboard; ok(post({action:'health',token:TOKEN}).missingTabs.join
 // ---- scheduled jobs
 installTriggers();
 const bk=trig.list.find(t=>t.fn==='runBackup');
-ok(trig.list.length===5&&bk&&bk.kind==='week'&&bk.day==='SUNDAY'&&bk.hour===2,'installTriggers adds the backup: every Sunday at 2am, next to the four existing jobs');
-installTriggers(); ok(trig.list.length===5&&trig.list.filter(t=>t.fn==='runBackup').length===1,'running it again does not duplicate anything');
+ok(trig.list.length===6&&bk&&bk.kind==='week'&&bk.day==='SUNDAY'&&bk.hour===2,'installTriggers adds the backup: every Sunday at 2am, next to the five other jobs');
+installTriggers(); ok(trig.list.length===6&&trig.list.filter(t=>t.fn==='runBackup').length===1,'running it again does not duplicate anything');
 ok(Object.values(post({action:'health',token:TOKEN}).triggers).every(v=>v===true),'health now shows all five jobs installed');
 onOpen(); ok(menu.items.includes('Back up now')&&menu.items.includes('Open the backup folder')&&menu.items.includes('Install the scheduled emails and reminders'),'the sheet menu has "Back up now" and "Open the backup folder"');
 

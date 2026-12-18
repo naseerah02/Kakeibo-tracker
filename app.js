@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.18', MIN_SCRIPT = '2.18';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.19', MIN_SCRIPT = '2.19';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -720,9 +720,9 @@
   function rowHtml(src, id, p, note) {
     return '<div class="qrow"><div><b>' + esc(money(p.amount)) + '</b> &middot; ' + esc(p.category) + '</div>' +
       '<div class="meta">' + esc(p.date) + ' ' + esc(p.time) + (p.remarks ? ' &middot; ' + esc(p.remarks) : '') + '</div>' +
-      (note ? '<div class="meta">' + esc(note) + '</div>' : '') +
+      (note ? '<div class="meta">' + esc(note) + '</div>' : '') + (p.transfer ? '' :
       '<button class="small" type="button" data-act="edit" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.edit')) + '</button>' +
-      '<button class="small danger" type="button" data-act="del" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.delete')) + '</button></div>';
+      '<button class="small danger" type="button" data-act="del" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.delete')) + '</button>') + '</div>';
   }
   function renderHistory() {
     if (histNote) paint($('histNote'), histNote, 'warn');
@@ -730,7 +730,7 @@
     var pend = queue.filter(function (e) { return e.kind !== 'reflection'; }), seen = {};
     pend.forEach(function (e) { seen[e.id] = 1; });
     var rows = pend.map(function (e) { return rowHtml('q', e.id, e.payload, e.failed ? t('q.notSaved', { err: errText(e.error) }) : (e.payload.fundAction === 'deposit' ? t('dep.tag') + ' \u00b7 ' : '') + t('q.waitItem')); });
-    rows = rows.concat(recent.filter(function (x) { return !seen[x.id]; }).map(function (x) { return rowHtml('s', x.id, x, x.deposit ? t('dep.tag') : ''); }));
+    rows = rows.concat(recent.filter(function (x) { return !seen[x.id]; }).map(function (x) { return rowHtml('s', x.id, x, x.transfer ? t('xf.tag') : x.deposit ? t('dep.tag') : ''); }));
     $('histList').innerHTML = rows.length ? rows.join('') : t('hist.none');
   }
 
@@ -1009,7 +1009,7 @@
             '<div><small>' + esc(t('fo.togo')) + '</small><b>' + (tot.target > 0 ? money(tot.remaining) : '-') + '</b></div>' +
             '<div><small>' + esc(t('fo.behind')) + '</small><b class="' + (tot.behind ? 'neg' : '') + '">' + tot.behind + '</b></div></div>' +
             '<p class="hint" style="margin:0 0 4px">' + esc(t('fo.hint')) + '</p>' + (d.funds || []).map(fundCard).join('') +
-            '<p style="text-align:center;margin:14px 0 0"><button class="small" type="button" data-fszk>' + esc(t('fo.zakat')) + '</button></p>';
+            '<p style="text-align:center;margin:14px 0 0"><button class="small" type="button" data-fstr="">' + esc(t('xf.btn')) + '</button> <button class="small" type="button" data-fszk>' + esc(t('fo.zakat')) + '</button></p>';
     h += exportBar('overview');
     if (stale) h += t('m.last');
     $('fsBody').innerHTML = h;
@@ -1037,7 +1037,7 @@
   function entryRows(list) {
     return list.map(function (e) {
       return '<div class="qrow' + (e.counted ? '' : ' old') + '"><div><b>' + esc(money(e.amount)) + '</b> &middot; ' + esc(e.person) + '</div><div class="meta">' + esc(e.date) + ' ' + esc(e.time) +
-             (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + '</div></div>';
+             (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.transfer ? ' &middot; ' + esc(t('xf.tag')) : '') + '</div></div>';
     }).join('');
   }
   function entrySection(title, emptyKey, totalKey, list, count, total) {
@@ -1074,19 +1074,21 @@
     h += entrySection(t('fs.spending'), 'fs.nospend', 'fs.spend.total', d.dispersals || [], d.dispersalCount || 0, d.dispersalTotal || 0);
     if (d.earlierCount) h += '<p class="meta">' + esc(tn('fs.earlier', d.earlierCount, { month: monthText(f.ledgerStart) })) + '</p>';
     h += '<button class="primary dep" type="button" data-fsdep="' + esc(f.name) + '">' + esc(t('fs.depbtn')) + '</button>' +
-         '<button class="primary" type="button" data-fspay="' + esc(f.name) + '">' + esc(t('fs.paybtn')) + '</button>';
+         '<button class="primary" type="button" data-fspay="' + esc(f.name) + '">' + esc(t('fs.paybtn')) + '</button>' +
+         '<button class="small" type="button" data-fstr="' + esc(f.name) + '">' + esc(t('xf.btn')) + '</button>';
     h += exportBar('fund');
     if (stale) h += t('m.last');
     $('fsBody').innerHTML = h;
   }
   async function loadFunds() {
     var list = (cfg && cfg.funds) || [];
-    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__loans', '__bills', '__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v === '__loans' ? t('ln.pick') : v === '__bills' ? t('bn.pick') : v; });
+    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__loans', '__bills', '__transfer', '__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v === '__loans' ? t('ln.pick') : v === '__bills' ? t('bn.pick') : v === '__transfer' ? t('xf.pick') : v; });
     if (!cfg) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; return; }
     var want = fsFund || '__all';
-    if (want !== '__all' && want !== '__zakat' && want !== '__loans' && want !== '__bills' && !list.some(function (f) { return f.name === want; })) want = '__all';
+    if (want !== '__all' && want !== '__zakat' && want !== '__loans' && want !== '__bills' && want !== '__transfer' && !list.some(function (f) { return f.name === want; })) want = '__all';
     $('fsPick').value = want; fsFund = want;
-    $('fsBody').hidden = want === '__zakat' || want === '__loans' || want === '__bills'; $('zkBody').hidden = want !== '__zakat'; $('lnBody').hidden = want !== '__loans'; $('bnBody').hidden = want !== '__bills';
+    $('fsBody').hidden = want === '__zakat' || want === '__loans' || want === '__bills' || want === '__transfer'; $('trBody').hidden = want !== '__transfer'; $('zkBody').hidden = want !== '__zakat'; $('lnBody').hidden = want !== '__loans'; $('bnBody').hidden = want !== '__bills';
+    if (want === '__transfer') { await loadTransfers(); return; }   // moving money between funds
     if (want === '__bills') { await loadBills(); return; }   // bills and committees
     if (want === '__loans') { await loadLoans(); return; }   // loans and lending
     if (want === '__zakat') { await loadZakat(); return; }   // the Zakat calculator
@@ -1106,6 +1108,74 @@
     } catch (e) {
       if (!cached) $('fsBody').innerHTML = t('fs.offline');
     }
+  }
+
+
+  // ---------- Funds: moving money from one fund to another ----------
+  var trState = null, trData = null;
+  function trOptions(sel, skip) {
+    var bal = {}; ((trData && trData.balances) || []).forEach(function (b) { bal[b.name] = b.balance; });
+    return '<option value=""></option>' + ((cfg && cfg.funds) || []).filter(function (f) { return f.name !== skip; }).map(function (f) {
+      return '<option value="' + esc(f.name) + '"' + (f.name === sel ? ' selected' : '') + '>' + esc(f.name + (bal[f.name] !== undefined ? ' (' + signed(bal[f.name]) + ')' : '')) + '</option>';
+    }).join('');
+  }
+  function renderTransfers(stale) {
+    var st = trState || (trState = { from: '', to: '', note: '', msg: null, cid: newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) });
+    var h = '<h3 class="sec" style="margin-top:0">' + esc(t('xf.title')) + '</h3><p class="hint">' + esc(t('xf.intro')) + '</p>';
+    if (st.msg) h += '<p class="' + (st.msg.bad ? 'err' : 'hint') + '" id="trNote">' + esc(st.msg.text) + '</p>';
+    h += '<label for="trFrom">' + esc(t('xf.from')) + '</label><select id="trFrom">' + trOptions(st.from, '') + '</select>' +
+         '<label for="trTo">' + esc(t('xf.to')) + '</label><select id="trTo">' + trOptions(st.to, st.from) + '</select>' +
+         '<label for="trAmount">' + esc(t('xf.amount')) + '</label><input id="trAmount" type="text" inputmode="decimal" autocomplete="off">' +
+         '<label for="trDate">' + esc(t('xf.date')) + '</label><input id="trDate" type="date">' +
+         '<label for="trNote">' + esc(t('xf.note')) + '</label><input id="trNote" type="text" maxlength="100" autocomplete="off" value="' + esc(st.note) + '">' +
+         '<p id="trFmsg" class="err"></p><button class="primary" type="button" data-trsave>' + esc(t('xf.save')) + '</button>';
+    var list = (trData && trData.transfers) || [];
+    h += '<h3 class="sec">' + esc(t('xf.recent')) + '</h3>';
+    h += list.length ? list.map(function (x) {
+      return '<div class="qrow"><div><b>' + esc(money(x.amount)) + '</b> &middot; ' + esc(x.from) + ' &rarr; ' + esc(x.to) + '</div><div class="meta">' + esc(x.date) + ' ' + esc(x.time) + ' &middot; ' + esc(x.mine ? t('hh.you') : x.by) + (x.note ? ' &middot; ' + esc(x.note) : '') + '</div>' +
+             (x.mine ? '<button class="small danger" type="button" data-trundo="' + esc(x.cid) + '">' + esc(t('xf.undo')) + '</button>' : '') + '</div>';
+    }).join('') : '<p class="hint">' + esc(t('xf.none')) + '</p>';
+    $('trBody').innerHTML = h + (stale ? t('m.last') : '');
+    $('trDate').value = st.date || todayStr(); if (st.amount) $('trAmount').value = st.amount;
+  }
+  function trKeep() {
+    if (!$('trFrom') || !trState) return;
+    trState.from = $('trFrom').value; trState.to = $('trTo').value; trState.note = $('trNote').value; trState.amount = $('trAmount').value; trState.date = $('trDate').value;
+  }
+  async function loadTransfers() {
+    var c = await Core.kvGet('transfers');
+    if (c && c.v === 1) { trData = c; renderTransfers(true); } else if (!trData) renderTransfers(false);
+    if (!conn || !conn.token) return;
+    try {
+      var r = await Core.api(conn, 'fund_transfers', {});
+      if (r && r.ok) { trData = r; await Core.kvSet('transfers', r); if ($('fsPick').value === '__transfer') { trKeep(); renderTransfers(false); } }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+    } catch (e) { /* the form still works when the list cannot load; saving needs a connection anyway */ }
+  }
+  async function trCall(action, params, okText) {
+    if (!navigator.onLine || !conn || !conn.token) { trState.msg = { text: t('xf.offline'), bad: true }; renderTransfers(false); return; }
+    try {
+      var r = await Core.api(conn, action, params);
+      if (r && r.ok) {
+        trState = { from: '', to: '', note: '', msg: { text: okText, bad: false }, cid: newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) };
+        trData = r.transfers ? r : trData;
+        (await Core.kvKeys()).forEach(function (k) { if (/^(fund|funds):/.test(String(k)) || k === 'transfers') Core.kvDel(k); });
+        renderTransfers(false);   // show the cleared form at once, so the later refresh does not bring the old values back
+        await loadTransfers(); return;
+      }
+      if (r && r.error === 'Not authorised') { needAuth(t('auth.short')); return; }
+      trState.msg = { text: errText((r && r.error) || ''), bad: true };
+    } catch (e) { trState.msg = { text: t('xf.offline'), bad: true }; }
+    renderTransfers(false);
+  }
+  function trSave() {
+    trKeep(); var st = trState, say = function (k) { $('trFmsg').textContent = t(k); };
+    var amount = parseFloat(String(st.amount || '').replace(/,/g, ''));
+    if (!st.from || !st.to) { say('xf.err.pick'); return; }
+    if (st.from === st.to) { say('err.Choose two different funds'); return; }
+    if (!(amount > 0)) { say('xf.err.amount'); return; }
+    var cid = st.cid;   // the same id on a retry, so a second tap can never move the money twice
+    trCall('fund_transfer', { from: st.from, to: st.to, amount: amount, date: st.date || todayStr(), note: String(st.note || '').trim(), cid: cid }, t('xf.done', { amt: money(amount), from: st.from, to: st.to }));
   }
 
   // ---------- connection check ----------
@@ -1466,7 +1536,7 @@
     return order.map(function (day) {
       return '<h3 class="sec">' + esc(day) + '</h3>' + byDay[day].map(function (e) {
         return '<div class="qrow"><div><b>' + esc(money(e.amount)) + '</b> &middot; ' + esc(e.mine ? t('hh.you') : e.person) + ' &middot; ' + esc(e.category) + '</div><div class="meta">' + esc(e.time) +
-               (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.deposit ? ' &middot; ' + esc(t('dep.tag')) : '') + '</div></div>';
+               (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.transfer ? ' &middot; ' + esc(t('xf.tag')) : e.deposit ? ' &middot; ' + esc(t('dep.tag')) : '') + '</div></div>';
       }).join('');
     }).join('');
   }
@@ -1547,7 +1617,7 @@
     if (d.truncated) h += '<p class="hint">' + esc(t('dr.more', { n: d.limit })) + '</p>';
     h += d.entries.length ? d.entries.map(function (e) {
       return '<div class="qrow"><div><b>' + esc(money(e.amount)) + '</b> &middot; ' + esc(e.mine ? t('hh.you') : e.person) + ' &middot; ' + esc(e.date) + '</div><div class="meta">' + esc(e.time) +
-             (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.deposit ? ' &middot; ' + esc(t('dep.tag')) : '') + '</div></div>';
+             (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.transfer ? ' &middot; ' + esc(t('xf.tag')) : e.deposit ? ' &middot; ' + esc(t('dep.tag')) : '') + '</div></div>';
     }).join('') : '<p class="hint">' + esc(t('dr.none')) + '</p>';
     $('monBody').innerHTML = h + exportBar('drill') + (stale ? t('m.last') : '');
   }
@@ -2047,9 +2117,17 @@
   $('zkBody').addEventListener('input', function (ev) { zkField(ev.target, false); });
   $('zkBody').addEventListener('change', function (ev) { zkField(ev.target, true); });
   $('zkBody').addEventListener('click', zkClick);
+  $('trBody').addEventListener('change', function (ev) { if (ev.target.id === 'trFrom' || ev.target.id === 'trTo') { trKeep(); if (ev.target.id === 'trFrom' && trState.to === trState.from) trState.to = ''; renderTransfers(false); } });
+  $('trBody').addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-trsave]')) { trSave(); return; }
+    var u = ev.target.closest('[data-trundo]');
+    if (u && confirm(t('xf.confirm.undo'))) trCall('fund_transfer_undo', { cid: u.getAttribute('data-trundo') }, t('xf.undone'));
+  });
   $('fsPick').addEventListener('change', function () { fsFund = $('fsPick').value; loadFunds(); });
   $('fsBody').addEventListener('click', function (ev) {
     if (ev.target.closest('[data-fszk]')) { fsFund = '__zakat'; loadFunds(); return; }
+    var trb = ev.target.closest('button[data-fstr]');
+    if (trb) { trState = { from: trb.getAttribute('data-fstr') || '', to: '', note: '', msg: null, cid: newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) }; fsFund = '__transfer'; loadFunds(); return; }
     var card = ev.target.closest('[data-fo]');
     if (card) { fsFund = card.getAttribute('data-fo'); loadFunds(); return; }
     var b = ev.target.closest('button[data-fspay]');
@@ -2199,7 +2277,7 @@
     var n = queue.length;
     if (!confirm(n ? t('reset.confirm.n', { n: n }) : t('reset.confirm'))) return;
     ['conn', 'cfg', 'pin', 'bio', 'prefs', 'favs', 'recent', 'fundNoteDay'].forEach(function (k) { Core.kvDel(k); });
-    (await Core.kvKeys()).forEach(function (k) { if (/^(summary|month|fund|funds|year|household|trends|range|drill):/.test(String(k)) || k === 'loans' || k === 'bills' || k === 'upcoming' || k === 'reflections') Core.kvDel(k); });
+    (await Core.kvKeys()).forEach(function (k) { if (/^(summary|month|fund|funds|year|household|trends|range|drill):/.test(String(k)) || k === 'loans' || k === 'bills' || k === 'upcoming' || k === 'transfers' || k === 'reflections') Core.kvDel(k); });
     await Core.qClear();
     conn = null; cfg = null; pinRec = null; bioRec = null; queue = []; favs = []; prefs = {}; recent = []; fundNoteDay = ''; forceActivate = false; forgot = false; formReady = false;
     say('', ''); route();

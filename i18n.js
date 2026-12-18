@@ -384,6 +384,14 @@
     'fs.basis.bal': `The target counts the balance, so paying money out lowers the progress. You can change this in Settings, column Q.`,
 
     // ---- messages that come back from Google
+    'xf.pick': `Move money between funds`, 'xf.btn': `Move money`, 'xf.tag': `Transfer`, 'xf.title': `Move money between funds`,
+    'xf.intro': `Move money from one fund to another, for example from Zakat to Hajj. This is not spending and not new saving, so no report counts it twice. It needs an internet connection.`,
+    'xf.from': `From fund`, 'xf.to': `To fund`, 'xf.amount': `Amount`, 'xf.date': `Date`, 'xf.note': `Note (optional)`, 'xf.save': `Move the money`,
+    'xf.recent': `Recent transfers`, 'xf.none': `No transfers yet.`, 'xf.undo': `Undo`, 'xf.undone': `Transfer undone. The money is back where it was.`,
+    'xf.done': `{amt} moved from {from} to {to}.`, 'xf.offline': `Moving money needs an internet connection. Nothing was moved; try again when you are online.`,
+    'xf.confirm.undo': `Undo this transfer? The money goes back to the first fund.`, 'xf.err.pick': `Choose both funds.`, 'xf.err.amount': `Enter an amount above zero.`,
+    'err.Choose two different funds': `Choose two different funds`, 'err.Not enough in the fund': `Not enough money in that fund`, 'err.Transfer not found': `Transfer not found`,
+    'err.Not your transfer': `Only the person who made a transfer can undo it`, 'err.Part of a fund transfer': `This entry is part of a fund transfer. Undo the transfer on the Funds screen instead.`,
     'err.Invalid amount': `Invalid amount`, 'err.Invalid date': `Invalid date`, 'err.Invalid time': `Invalid time`
   };
 
@@ -750,6 +758,14 @@
     'fs.basis.coll': `ہدف میں جمع شدہ پوری رقم شمار ہوتی ہے، اس لیے رقم نکالنے سے پیش رفت کم نہیں ہوتی۔ آپ اسے Settings کے کالم Q میں بدل سکتے ہیں۔`,
     'fs.basis.bal': `ہدف میں موجودہ بیلنس شمار ہوتا ہے، اس لیے رقم نکالنے سے پیش رفت کم ہو جاتی ہے۔ آپ اسے Settings کے کالم Q میں بدل سکتے ہیں۔`,
 
+    'xf.pick': `فنڈز کے درمیان رقم منتقل کریں`, 'xf.btn': `رقم منتقل کریں`, 'xf.tag': `منتقلی`, 'xf.title': `فنڈز کے درمیان رقم منتقل کریں`,
+    'xf.intro': `ایک فنڈ سے دوسرے میں رقم منتقل کریں، مثلاً زکوٰۃ سے حج میں۔ یہ نہ خرچ ہے نہ نئی بچت، اس لیے کوئی رپورٹ اسے دو بار نہیں گنتی۔ اس کے لیے انٹرنیٹ ضروری ہے۔`,
+    'xf.from': `کس فنڈ سے`, 'xf.to': `کس فنڈ میں`, 'xf.amount': `رقم`, 'xf.date': `تاریخ`, 'xf.note': `نوٹ (اختیاری)`, 'xf.save': `رقم منتقل کریں`,
+    'xf.recent': `حالیہ منتقلیاں`, 'xf.none': `ابھی کوئی منتقلی نہیں۔`, 'xf.undo': `واپس کریں`, 'xf.undone': `منتقلی واپس ہو گئی۔ رقم پہلے والی جگہ لوٹ گئی۔`,
+    'xf.done': `{amt} {from} سے {to} میں منتقل ہو گئے۔`, 'xf.offline': `رقم منتقل کرنے کے لیے انٹرنیٹ ضروری ہے۔ کچھ منتقل نہیں ہوا؛ انٹرنیٹ آنے پر دوبارہ کوشش کریں۔`,
+    'xf.confirm.undo': `یہ منتقلی واپس کریں؟ رقم پہلے فنڈ میں لوٹ جائے گی۔`, 'xf.err.pick': `دونوں فنڈ منتخب کریں۔`, 'xf.err.amount': `صفر سے زیادہ رقم لکھیں۔`,
+    'err.Choose two different funds': `دو مختلف فنڈ منتخب کریں`, 'err.Not enough in the fund': `اس فنڈ میں اتنی رقم نہیں`, 'err.Transfer not found': `منتقلی نہیں ملی`,
+    'err.Not your transfer': `منتقلی صرف وہی واپس کر سکتا ہے جس نے کی تھی`, 'err.Part of a fund transfer': `یہ اندراج فنڈ کی منتقلی کا حصہ ہے۔ اسے فنڈز کی سکرین سے منتقلی واپس کر کے ہٹائیں۔`,
     'err.Invalid amount': `رقم درست نہیں`, 'err.Invalid date': `تاریخ درست نہیں`, 'err.Invalid time': `وقت درست نہیں`,
     'err.Invalid reflection': `جائزہ درست نہیں`, 'err.Entry not found': `اندراج نہیں ملا`, 'err.Not your entry': `یہ آپ کا اندراج نہیں`,
     'err.Not authorised': `اجازت نہیں`, 'err.Unknown action': `نامعلوم کارروائی`,
