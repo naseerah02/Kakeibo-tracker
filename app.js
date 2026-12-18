@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.19', MIN_SCRIPT = '2.19';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.20', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -24,6 +24,7 @@
   var syncing = false, cfgMsg = '', histNote = '', installPrompt = null, resendTimer = null, fundNoteDay = '', fsFund = '';
 
   // ---------- small helpers ----------
+  function isNote(e) { return e.kind === 'reflection' || e.kind === 'receipt'; }   // queue items that are not expenses
   function newId() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return Date.now() + '-' + Math.random().toString(36).slice(2, 10);
@@ -122,7 +123,7 @@
     if (!b || !b.hasPlan) return null;
     var wl = b.weekLeft, ml = b.monthLeft, pending = 0;
     queue.forEach(function (e) {
-      if (e.failed || e.kind === 'reflection') return;
+      if (e.failed || isNote(e)) return;
       pending++;
       var p = e.payload;
       if (p.type === 'Savings' || (cfg.fixed || []).indexOf(p.category) !== -1) return;
@@ -176,7 +177,7 @@
       if (!(l.limit > 0)) return;
       var spent = l.spent;
       queue.forEach(function (e) {
-        if (e.failed || e.kind === 'reflection') return;
+        if (e.failed || isNote(e)) return;
         var p = e.payload;
         if (p.category === l.category && p.type !== 'Savings' && String(p.date).slice(0, 7) === b.ym) spent += p.amount;
       });
@@ -208,7 +209,7 @@
     var spent = a.spent, ym = cfg.budget.ym;
     queue.forEach(function (e) {
       var p = e.payload;
-      if (e.failed || e.kind === 'reflection' || !p || plainKey(p.person) !== plainKey(conn.person) || String(p.date).slice(0, 7) !== ym) return;
+      if (e.failed || isNote(e) || !p || plainKey(p.person) !== plainKey(conn.person) || String(p.date).slice(0, 7) !== ym) return;
       if (allowanceCounts(a, p.category, p.type)) spent += p.amount;
     });
     if (extraAmt && allowanceCounts(a, extraCat, extraType)) spent += extraAmt;
@@ -418,9 +419,9 @@
     var failed = queue.filter(function (e) { return e.failed; }).length;
     $('qsum').textContent = t('q.waiting', { n: queue.length - failed }) + (failed ? t('q.failed', { f: failed }) : '');
     $('qlist').innerHTML = queue.map(function (e) {
-      var p = e.payload, head = e.kind === 'reflection'
+      var p = e.payload, head = e.kind === 'receipt' ? t('q.receipt', { label: esc(p.label || '') }) : e.kind === 'reflection'
         ? t('q.reflection', { kind: esc(t('kind.' + p.kind)) }) : '<b>' + esc(money(p.amount)) + '</b> &middot; ' + esc(p.category) + (p.fundAction === 'deposit' ? ' &middot; ' + esc(t('dep.tag')) : '');
-      var meta = e.kind === 'reflection' ? esc(p.date) : esc(p.date) + ' ' + esc(p.time) + (p.remarks ? ' &middot; ' + esc(p.remarks) : '');
+      var meta = e.kind === 'receipt' ? esc(t('rc.size', { kb: Math.max(1, Math.round((p.size || 0) / 1024)) })) : e.kind === 'reflection' ? esc(p.date) : esc(p.date) + ' ' + esc(p.time) + (p.remarks ? ' &middot; ' + esc(p.remarks) : '');
       return '<div class="qrow"><div>' + head + '</div><div class="meta">' + meta + '</div>' +
         (e.failed ? '<div class="bad">' + esc(t('q.notSaved', { err: errText(e.error) })) + '</div><button class="small" data-act="retry" data-id="' + esc(e.id) + '">' + esc(t('q.retry')) + '</button>'
                   : '<div class="meta">' + esc(t('q.waitItem')) + '</div>') +
@@ -467,7 +468,7 @@
     syncing = true;
     try {
       var touched = {};
-      queue.forEach(function (e) { if (!e.failed && e.kind !== 'reflection') touched[e.payload.category] = 1; });
+      queue.forEach(function (e) { if (!e.failed && !isNote(e)) touched[e.payload.category] = 1; });
       var r = await Core.syncQueue();
       await refresh();
       if (r.auth) { await needAuth(t('cfg.auth')); return; }
@@ -720,14 +721,14 @@
   function rowHtml(src, id, p, note) {
     return '<div class="qrow"><div><b>' + esc(money(p.amount)) + '</b> &middot; ' + esc(p.category) + '</div>' +
       '<div class="meta">' + esc(p.date) + ' ' + esc(p.time) + (p.remarks ? ' &middot; ' + esc(p.remarks) : '') + '</div>' +
-      (note ? '<div class="meta">' + esc(note) + '</div>' : '') + (p.transfer ? '' :
+      (note ? '<div class="meta">' + esc(note) + '</div>' : '') + (src === 's' && !p.transfer ? '<button class="small" type="button" data-act="' + (p.receipt ? 'rcview' : 'rcadd') + '" data-id="' + esc(id) + '">&#128206; ' + esc(t(p.receipt ? 'rc.view' : 'rc.add')) + '</button>' : '') + (p.transfer ? '' :
       '<button class="small" type="button" data-act="edit" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.edit')) + '</button>' +
       '<button class="small danger" type="button" data-act="del" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.delete')) + '</button>') + '</div>';
   }
   function renderHistory() {
     if (histNote) paint($('histNote'), histNote, 'warn');
     else if ($('histNote').className === 'warn') paint($('histNote'), '', '');
-    var pend = queue.filter(function (e) { return e.kind !== 'reflection'; }), seen = {};
+    var pend = queue.filter(function (e) { return !isNote(e); }), seen = {};
     pend.forEach(function (e) { seen[e.id] = 1; });
     var rows = pend.map(function (e) { return rowHtml('q', e.id, e.payload, e.failed ? t('q.notSaved', { err: errText(e.error) }) : (e.payload.fundAction === 'deposit' ? t('dep.tag') + ' \u00b7 ' : '') + t('q.waitItem')); });
     rows = rows.concat(recent.filter(function (x) { return !seen[x.id]; }).map(function (x) { return rowHtml('s', x.id, x, x.transfer ? t('xf.tag') : x.deposit ? t('dep.tag') : ''); }));
@@ -1603,6 +1604,99 @@
     try { recog.start(); } catch (e) { micState(false); voiceMsg(t('voice.err.other'), true); }
   }
 
+
+  // ---------- SMS paste: a bank, Easypaisa or JazzCash message fills the entry (nothing is saved until you tap Save) ----------
+  function smsMsg(text, bad) { var m = $('smsMsg'); m.textContent = text || ''; m.className = bad ? 'err' : 'hint'; }
+  function smsSeen(ref, amount) {
+    if (!ref) return false;
+    var has = function (x) { return x && String(x.remarks || '').indexOf('Ref ' + ref) >= 0 && Math.abs(Number(x.amount) - amount) < 0.005; };
+    return (recent || []).some(has) || (queue || []).some(function (e) { return e.payload && has(e.payload); });
+  }
+  function applySms(text) {
+    if (!window.Voice || !Voice.parseSms) return;
+    var r = Voice.parseSms(text, { categories: cfg.categories || [], payments: cfg.payments || [], words: Voice.buildWordMap(recent || []), today: todayStr() });
+    if (r.otp) { smsMsg(t('sms.otp'), true); return; }
+    if (!r.amount) { smsMsg(t('sms.noamount'), true); return; }
+    if (r.direction === 'credit') { smsMsg(t('sms.credit', { amt: money(r.amount) }), true); return; }
+    $('amount').value = r.amount.toLocaleString('en-US', { maximumFractionDigits: 2 }); $('amount').dispatchEvent(new Event('input', { bubbles: true }));
+    if (r.category) { $('category').value = r.category; $('category').dispatchEvent(new Event('change', { bubbles: true })); }
+    if (r.payment) { $('payment').value = r.payment; showPayNote(); }
+    if (r.date) $('date').value = r.date;
+    if (r.remarks) $('remarks').value = r.remarks;
+    renderPreview();
+    var msg = t('sms.filled', { amt: money(r.amount) }) + (r.category ? '' : ' ' + t('sms.nocat')) + (r.date ? '' : ' ' + t('sms.today'));
+    if (smsSeen(r.ref, r.amount)) { smsMsg(t('sms.dup', { ref: r.ref }) + ' ' + msg, true); return; }
+    smsMsg(msg, false);
+  }
+
+
+  // ---------- Receipt photos: attach a picture to an entry; it uploads after the entry has synced ----------
+  var rcPending = null, rcTarget = '', rcViewId = '';
+  function rcMsg(text, bad) { var m = $('rcMsg'); m.textContent = text || ''; m.className = bad ? 'err' : 'hint'; }
+  /** Reads a picture file, shrinks it (longest side 1280, JPEG) so it is small to store and send, and returns { mime, data (base64), size }. */
+  function readReceipt(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type || '')) { reject(new Error('rc.err.type')); return; }
+      var fin = function (url) {
+        var m = /^data:(image\/[a-z+.-]+);base64,(.*)$/i.exec(String(url));
+        if (!m) { reject(new Error('rc.err.type')); return; }
+        var size = Math.floor(m[2].length * 0.75);
+        if (size > 2400000) { reject(new Error('rc.err.big')); return; }
+        resolve({ mime: m[1].toLowerCase(), data: m[2], size: size });
+      };
+      var fr = new FileReader();
+      fr.onerror = function () { reject(new Error('rc.err.type')); };
+      fr.onload = function () {
+        var url = String(fr.result), img = new Image(), done = false;
+        var keep = function () { if (!done) { done = true; fin(url); } };   // could not shrink it: use the original if it is small enough
+        img.onload = function () {
+          if (done) return; done = true;
+          try {
+            var sc = Math.min(1, 1280 / Math.max(img.width, img.height, 1)), c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+            var g = c.getContext('2d'); if (!g) throw new Error('no canvas');
+            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+            fin(c.toDataURL('image/jpeg', 0.72));
+          } catch (e) { fin(url); }
+        };
+        img.onerror = keep; setTimeout(keep, 4000); img.src = url;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function rcShowPending() {
+    $('rcClear').hidden = !rcPending;
+    $('rcBtn').querySelector('span').textContent = t(rcPending ? 'rc.change' : 'rc.btn');
+    rcMsg(rcPending ? t('rc.attached', { kb: Math.max(1, Math.round(rcPending.size / 1024)) }) : '', false);
+  }
+  function rcClearPending() { rcPending = null; $('rcFile').value = ''; rcShowPending(); }
+  async function queueReceipt(entryId, pic, label) {
+    var rid = newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+    var item = { id: rid, savedAt: Date.now() + 1, kind: 'receipt',
+                 payload: { action: 'receipt_upload', id: rid, entryId: entryId, mime: pic.mime, data: pic.data, size: pic.size, label: label || '' } };
+    await Core.qPut(item); queue.push(item);
+  }
+  async function viewReceipt(id) {
+    if (!navigator.onLine || !conn || !conn.token) { histNote = t('rc.offline'); renderHistory(); return; }
+    rcViewId = id; $('rcImg').removeAttribute('src'); $('rcViewMsg').textContent = t('rc.loading'); $('rcView').hidden = false;
+    try {
+      var r = await Core.api(conn, 'receipt_get', { entryId: id });
+      if (rcViewId !== id) return;
+      if (r && r.ok) { $('rcViewMsg').textContent = ''; $('rcImg').src = 'data:' + r.mime + ';base64,' + r.data; }
+      else if (r && r.error === 'Not authorised') { $('rcView').hidden = true; needAuth(t('auth.short')); }
+      else $('rcViewMsg').textContent = errText((r && r.error) || '');
+    } catch (e) { $('rcViewMsg').textContent = t('rc.offline'); }
+  }
+  async function setReceiptFlag(id, on) { recent = recent.map(function (x) { return x.id === id ? Object.assign({}, x, { receipt: on }) : x; }); await Core.kvSet('recent', recent); renderHistory(); }
+  async function attachLater(file) {
+    try {
+      var pic = await readReceipt(file), id = rcTarget, e = recent.filter(function (x) { return x.id === id; })[0];
+      if (!id) return;
+      await queueReceipt(id, pic, e ? e.amount + ' \u00b7 ' + e.category : '');
+      histNote = t('rc.queued'); renderAll(); registerBackgroundSync(); runSync();
+    } catch (err) { histNote = t(err && /^rc\./.test(err.message) ? err.message : 'rc.err.type'); renderHistory(); }
+  }
+
   // ---------- Insights: the entries behind a category, trends, and a custom date range ----------
   function lastDayOf(ym) { return ym + '-' + pad(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()); }
   function monthRange(n) { var ym = monthDate(n).slice(0, 7); return { from: ym + '-01', to: lastDayOf(ym) }; }
@@ -2155,6 +2249,29 @@
   $('histPerson').addEventListener('change', function () { hhPerson = $('histPerson').value; loadHousehold(false); });
   $('histMore').addEventListener('click', function () { loadHousehold(true); });
   $('micBtn').addEventListener('click', startVoice);
+  $('rcBtn').addEventListener('click', function () { $('rcFile').click(); });
+  $('rcClear').addEventListener('click', rcClearPending);
+  $('rcFile').addEventListener('change', async function () {
+    var f = $('rcFile').files && $('rcFile').files[0]; if (!f) return;
+    try { rcPending = await readReceipt(f); rcShowPending(); } catch (e) { rcPending = null; rcShowPending(); rcMsg(t(e && /^rc\./.test(e.message) ? e.message : 'rc.err.type'), true); }
+  });
+  $('rcAddFile').addEventListener('change', function () { var f = $('rcAddFile').files && $('rcAddFile').files[0]; if (f) attachLater(f); });
+  $('rcClose').addEventListener('click', function () { $('rcView').hidden = true; rcViewId = ''; $('rcImg').removeAttribute('src'); });
+  $('rcReplace').addEventListener('click', function () { rcTarget = rcViewId; $('rcView').hidden = true; $('rcAddFile').value = ''; $('rcAddFile').click(); });
+  $('rcRemove').addEventListener('click', async function () {
+    var id = rcViewId; if (!id || !confirm(t('rc.confirm.remove'))) return;
+    try {
+      var r = await Core.api(conn, 'receipt_delete', { entryId: id });
+      if (r && r.ok) { $('rcView').hidden = true; rcViewId = ''; histNote = t('rc.removed'); await setReceiptFlag(id, false); }
+      else $('rcViewMsg').textContent = errText((r && r.error) || '');
+    } catch (e) { $('rcViewMsg').textContent = t('rc.offline'); }
+  });
+  $('smsBtn').addEventListener('click', function () { $('smsBox').hidden = !$('smsBox').hidden; if (!$('smsBox').hidden) $('smsText').focus(); });
+  $('smsFill').addEventListener('click', function () { var v = String($('smsText').value || '').trim(); if (!v) { smsMsg(t('sms.empty'), true); return; } applySms(v); });
+  $('smsClip').addEventListener('click', async function () {
+    try { var v = await navigator.clipboard.readText(); $('smsText').value = v; if (String(v).trim()) applySms(v); else smsMsg(t('sms.empty'), true); }
+    catch (e) { smsMsg(t('sms.clipfail'), true); }   // the phone did not allow reading the clipboard: paste into the box by hand
+  });
 
   $('diagLink').addEventListener('click', openDiag);
   $('diagBack').addEventListener('click', closeDiag);
@@ -2180,6 +2297,7 @@
     var entry = { id: id, savedAt: Date.now(), kind: 'expense',
                   payload: Object.assign({ id: id, device: (conn && conn.device) || 'Android', person: conn.person }, f) };
     await Core.qPut(entry); queue.push(entry);
+    if (rcPending) { await queueReceipt(id, rcPending, f.amount + ' \u00b7 ' + f.category); rcClearPending(); }   // the photo waits right behind its entry
     prefs = { category: f.category, payment: f.payment }; Core.kvSet('prefs', prefs);   // remembered for next time
     $('amount').value = ''; $('remarks').value = ''; setNow(); $('after').innerHTML = '';
     depositMode = null;   // the next entry is a normal one again
@@ -2217,6 +2335,8 @@
     var act = b.getAttribute('data-act'), src = b.getAttribute('data-src'), id = b.getAttribute('data-id');
     if (act === 'edit') startEdit(src, id);
     if (act === 'del') deleteEntry(src, id);
+    if (act === 'rcview') viewReceipt(id);
+    if (act === 'rcadd') { rcTarget = id; $('rcAddFile').value = ''; $('rcAddFile').click(); }
   });
 
   $('refSave').addEventListener('click', async function () {

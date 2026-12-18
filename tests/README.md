@@ -36,6 +36,10 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_export_app.js` | The Print / Save as PDF, Download CSV and Share buttons on each report (with pretend print, download and share), and the History "Export entries" range with its error cases |
 | `test_loans.js` | The loans backend: adding and checking, repayments (never more than outstanding), who sees what (private loans answer "not found"), totals, sorting, deleting, and the owner-only reminders step by step |
 | `test_bills.js` | The bills and committees backend: adding (with a client id so a retry never adds twice), months paid once each, late / soon / upcoming, committee progress and payout, who sees what, reminders (owner only, once for each step), the coming-up list, past reflections, Zakat's loan totals. |
+| `test_sms.js` | The SMS parser on its own: amounts (balances, limits and fees skipped), money in vs out, OTP messages, dates, merchants, references, payment mode, category, odd input. |
+| `test_sms_app.js` | Paste a bank SMS on the Add tab: fills the fields, saves nothing by itself, repeat warning, offline, clipboard. |
+| `test_receipts.js` | Receipt photos on the backend: validation, retry safety, replace, remove, owner only, the Drive folder, deleted with the entry. |
+| `test_receipts_app.js` | Receipt photos in the app: attach, queued behind the entry, offline, refusals, History view, add and remove. |
 | `test_transfers.js` | Moving money between funds on the backend (two rows that add up to zero, retry safety, not enough money, undo, single rows protected, balances, audit) and the evening reminder email (off by default, who gets it, once a day, the 9pm job). |
 | `test_transfers_app.js` | The Move money screen: validation, the same id on a retry, refusals, undo, offline, balances in the pickers, labels in History. |
 | `test_bills_app.js` | The Bills screen: validation, add a bill and a committee, every badge, Paid and Remove, change and delete, other people's bills, offline, the coming-up list, Past reflections, the update notice, Zakat from loans, Urdu. |

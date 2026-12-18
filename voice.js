@@ -192,6 +192,68 @@
     return map;
   }
 
-  root.Voice = { parse: parse, buildWordMap: buildWordMap, PAY_ALIASES: PAY_ALIASES, ascii: ascii };
+
+  // ---------- SMS paste: a bank, Easypaisa or JazzCash message becomes a filled-in entry ----------
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+  var AMT_RE = /(?:rs\.?|pkr\.?|₨|rupees?)\s*:?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*rupees?\b/gi;
+  var DEBIT_RE = /\b(debited|debit|spent|paid|payment|purchase|purchased|withdrawn|withdrawal|sent|transferred|transfer|charged|deducted|bill|pos)\b/i;
+  var CREDIT_RE = /\b(credited|received|deposited|refund|refunded|cashback|cash back|reversed|reversal)\b/i;
+  function validDate(y, m, d, today) {
+    if (y < 100) y += 2000;
+    if (m < 1 || m > 12 || d < 1 || d > 31 || y < 2000) return '';
+    var dt = new Date(Date.UTC(y, m - 1, d)); if (dt.getUTCMonth() !== m - 1) return '';
+    var iso = y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2);
+    return today && iso > today ? '' : iso;
+  }
+  function smsDate(text, today) {
+    var m;
+    if ((m = /\b(20\d\d)[-\/.](\d{1,2})[-\/.](\d{1,2})\b/.exec(text))) return validDate(+m[1], +m[2], +m[3], today);
+    if ((m = /\b(\d{1,2})[-\/. ]([A-Za-z]{3,9})[-\/. ,]*(\d{2,4})\b/.exec(text)) && MONTHS[m[2].slice(0, 4).toLowerCase() === 'sept' ? 'sept' : m[2].slice(0, 3).toLowerCase()]) {
+      return validDate(+m[3], MONTHS[m[2].slice(0, 4).toLowerCase() === 'sept' ? 'sept' : m[2].slice(0, 3).toLowerCase()], +m[1], today);
+    }
+    if ((m = /\b(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})\b/.exec(text))) return validDate(+m[3], +m[2], +m[1], today);   // day first, as in Pakistan
+    return '';
+  }
+  function titleCase(w) { return w.replace(/[A-Za-z\u00C0-\u024F]+/g, function (x) { return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase(); }); }
+  function smsMerchant(text) {
+    var flat = text.replace(/\s+/g, ' '), re = /\b(?:at|to|from|towards|merchant|payee|beneficiary)\b[:\s]+([A-Za-z0-9][A-Za-z0-9&'\/\-.*# ]{1,40}?)(?=\s+(?:on|via|using|through|ref|tid|trx|txn|transaction|a\/c|ac|acct|account|bal|balance|avail|available|dated|date|for|from|with|at)\b|[,;(]|\.\s|\.$|$)/gi, m;
+    while ((m = re.exec(flat))) {   // the first one that is a name: "from A/C 1234" and "to your account" are skipped
+      var name = m[1].replace(/\b(?:rs|pkr)\b.*$/i, '').replace(/\s*\b[0-9*xX#]{6,}\b/g, '').replace(/[.\s]+$/, '').trim();
+      if (!name || /^(?:your|you|a\/c|ac|account|my|the|card|rs|pkr|ending)\b/i.test(name) || /^[\d*xX#]+$/.test(name)) continue;
+      return name === name.toUpperCase() ? titleCase(name) : name;
+    }
+    return '';
+  }
+  /**
+   * parseSms(text, ctx): ctx as for parse(). Returns { text, otp, amount, direction ('debit' | 'credit' | 'unknown'), date, merchant, ref, payment, category, remarks }.
+   * It never guesses an amount: a balance, a fee or a limit is skipped, and a message with no clear amount gives amount null.
+   */
+  function parseSms(text, ctx) {
+    ctx = ctx || {};
+    var raw = String(text || '').replace(/\u00a0/g, ' ').trim(), res = { text: raw, otp: false, amount: null, direction: 'unknown', date: '', merchant: '', ref: '', payment: '', category: '', remarks: '' };
+    if (/\b(?:otp|one[- ]time|verification code|passcode|do not share|never share|pin code)\b/i.test(raw) && !/\b(?:debited|spent|paid)\b/i.test(raw)) { res.otp = true; return res; }
+    var m; AMT_RE.lastIndex = 0;
+    while ((m = AMT_RE.exec(raw))) {
+      var before = raw.slice(Math.max(0, m.index - 28), m.index).toLowerCase();
+      if (/(?:bal|balance|avail|available|limit|outstanding|total due|min(?:imum)? due|charges?|fees?|fee|tax|wht|fed|commission)\W*(?:is|of|:|=|-|rs|pkr|\.|\s)*$/.test(before)) continue;   // a balance, a limit or a fee is not the amount
+      var num = parseFloat((m[1] || m[2]).replace(/,/g, ''));
+      if (num > 0 && isFinite(num)) { res.amount = num; break; }
+    }
+    var debit = DEBIT_RE.test(raw), credit = CREDIT_RE.test(raw);
+    res.direction = credit && !debit ? 'credit' : debit && !credit ? 'debit' : credit && debit ? (/\b(?:credited|received|deposited|refund)/i.test(raw.split(/\b(?:debited|spent|paid|sent)\b/i)[0]) ? 'credit' : 'debit') : 'unknown';
+    res.date = smsDate(raw, ctx.today || '');
+    var rm = /\b(?:tid|trx\.?\s*id|txn\.?\s*id|transaction\s*id|trans\.?\s*id|ref(?:erence)?(?:\s*(?:no|id|#))?)\b[\s.:#-]*([A-Za-z0-9]{5,20})/i.exec(raw);
+    if (rm) res.ref = rm[1];
+    res.merchant = smsMerchant(raw);
+    var pay = findPayment(ascii(raw), ctx.payments || []); res.payment = pay.payment;
+    if (!res.payment && /\bcredit card\b/i.test(raw)) res.payment = (ctx.payments || []).filter(function (p) { return /credit/i.test(p); })[0] || '';
+    if (!res.payment && /\b(?:debit card|pos|atm)\b/i.test(raw)) res.payment = (ctx.payments || []).filter(function (p) { return /debit/i.test(p); })[0] || '';
+    var mt = res.merchant ? tokenize(ascii(res.merchant)) : [];
+    var cat = findCategory(mt, ctx.categories || [], ctx.words); res.category = cat.category;
+    res.remarks = (res.merchant || '') + (res.ref ? (res.merchant ? ' \u00b7 ' : '') + 'Ref ' + res.ref : '');
+    return res;
+  }
+
+  root.Voice = { parse: parse, parseSms: parseSms, buildWordMap: buildWordMap, PAY_ALIASES: PAY_ALIASES, ascii: ascii };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Voice;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

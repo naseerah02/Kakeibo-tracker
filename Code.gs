@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.19';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.20';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -474,6 +474,9 @@ function routeAction_(p) {
     case 'reflections_list': return reflectionsList_(auth);
     case 'update': return updateEntry_(p, auth);
     case 'delete': return deleteEntry_(p, auth);
+    case 'receipt_upload': return receiptUpload_(p, auth);
+    case 'receipt_get': return receiptGet_(p, auth);
+    case 'receipt_delete': return receiptDelete_(p, auth);
     case 'summary': return summaryFor_(p);
     case 'fund_statement': return fundStatement_(p);
     case 'funds_overview': return fundsOverview_();
@@ -698,14 +701,14 @@ function recentEntries_(auth) {
   const last = sh.getLastRow();
   if (last < 2) return { ok: true, entries: [] };
   const rows = sh.getRange(2, 1, last - 1, 12).getValues();
-  const out = [];
+  const out = [], withReceipt = receiptIds_();
   for (let i = rows.length - 1; i >= 0 && out.length < RECENT_LIMIT; i--) {
     const r = rows[i];
     if (!r[9] || !(r[0] instanceof Date)) continue;                 // entries without an id cannot be edited
     if (norm_(r[8]) !== norm_(auth.person)) continue;               // you only see and change your own entries
     out.push({ id: String(r[9]), date: dayStr_(r[0]), time: timeStr_(r[2]), category: String(r[3]), amount: Number(r[4]),
                payment: String(r[5]), remarks: String(r[6] || ''), type: String(r[10] || ''), device: String(r[7] || ''),
-               deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit', transfer: String(r[7]) === 'Transfer' });
+               deposit: String(r[7]) === 'Recurring' || String(r[11]) === 'Deposit', transfer: String(r[7]) === 'Transfer', receipt: !!withReceipt[String(r[9])] });
   }
   out.sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); });
   return { ok: true, entries: out };
@@ -737,6 +740,7 @@ function deleteEntry_(p, auth) {
     if (found.error) return { ok: false, error: found.error };
     const dateStr = dayStr_(found.values[0]);
     audit_(auth.person, 'Entry deleted', describeRow_(found.values));
+    receiptRemove_(String(p.id).trim());   // the photo goes to the Drive bin with its entry
     found.sheet.deleteRow(found.row);
     SpreadsheetApp.flush();
     return { ok: true, budget: safeBudget_(dateStr) };
@@ -2550,6 +2554,97 @@ function fixOlderPaymentNames() {
   if (ok !== ui.Button.YES) return;
   const r = olderPaymentFixes_(true);
   ui.alert('Payment names fixed', r.fixes.length + ' older name' + (r.fixes.length === 1 ? '' : 's') + ' changed. Rebuild the Dashboard (Expense Tracker > Rebuild dashboard) or change its month to see the new totals.', ui.ButtonSet.OK);
+}
+
+// ======================================================================
+// Receipt photos: one picture per entry, kept in a Drive folder
+// ======================================================================
+
+const RECEIPTS = 'Receipts', RECEIPT_FOLDER_NAME = 'Expense Tracker receipts', RECEIPT_MAX_BYTES = 2500000;
+const RECEIPT_HEADERS = ['Entry ID', 'Upload ID', 'File ID', 'File name', 'Size (bytes)', 'Person', 'Uploaded'];
+const RECEIPT_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+function receiptSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(RECEIPTS);
+  if (!sh) { sh = ss.insertSheet(RECEIPTS); sh.getRange(1, 1, 1, RECEIPT_HEADERS.length).setValues([RECEIPT_HEADERS]).setFontWeight('bold'); }
+  return sh;
+}
+function receiptRows_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RECEIPTS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, RECEIPT_HEADERS.length).getValues().map(function (r, i) {
+    return { row: i + 2, entry: String(r[0] || ''), upload: String(r[1] || ''), file: String(r[2] || ''), name: String(r[3] || ''), size: Number(r[4]) || 0, person: String(r[5] || '') };
+  }).filter(function (r) { return r.entry; });
+}
+/** { entryId: true } for every entry that has a photo. Reads nothing when the tab does not exist yet. */
+function receiptIds_() { const o = {}; receiptRows_().forEach(function (r) { o[r.entry] = true; }); return o; }
+function receiptFolder_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('RECEIPT_FOLDER_ID');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* made again below */ } }
+  const folder = DriveApp.createFolder(RECEIPT_FOLDER_NAME);
+  props.setProperty('RECEIPT_FOLDER_ID', folder.getId());
+  return folder;
+}
+function receiptTrash_(fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { /* already gone */ } }
+/** Removes the photo of an entry (the file to the Drive bin, the row from the tab). Safe when there is none. */
+function receiptRemove_(entryId) {
+  receiptRows_().filter(function (r) { return r.entry === entryId; }).reverse().forEach(function (r) {
+    receiptTrash_(r.file); SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RECEIPTS).deleteRow(r.row);
+  });
+}
+
+/** Saves a picture for one of your own entries. p: { id (this upload, for retries), entryId, mime, data (base64) }. The same upload id again changes nothing; a new upload id replaces the old picture. */
+function receiptUpload_(p, auth) {
+  const mime = String(p.mime || '').toLowerCase(), ext = RECEIPT_TYPES[mime];
+  if (!ext) return { ok: false, error: 'Receipt must be a JPEG, PNG or WebP picture' };
+  const b64 = String(p.data || '').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+  if (!b64 || !/^[A-Za-z0-9+\/]+={0,2}$/.test(b64)) return { ok: false, error: 'Receipt picture is not valid' };
+  if (b64.length * 0.75 > RECEIPT_MAX_BYTES) return { ok: false, error: 'Receipt picture is too large' };
+  const uid = String(p.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 50);
+  if (!uid) return { ok: false, error: 'Receipt upload id missing' };
+  return withLock_(function () {
+    const found = findOwnRow_(p.entryId, auth);
+    if (found.error) return { ok: false, error: found.error === 'Not your entry' ? found.error : found.error === 'Entry not found' ? 'Entry not found' : found.error };
+    const entryId = String(p.entryId).trim(), same = receiptRows_().filter(function (r) { return r.entry === entryId; });
+    if (same.some(function (r) { return r.upload === uid; })) return { ok: true, duplicate: true };
+    let bytes;
+    try { bytes = Utilities.base64Decode(b64); } catch (e) { return { ok: false, error: 'Receipt picture is not valid' }; }
+    if (bytes.length > RECEIPT_MAX_BYTES) return { ok: false, error: 'Receipt picture is too large' };
+    const v = found.values, name = dayStr_(v[0]) + ' ' + String(v[3]).replace(/[^\p{L}\p{N} ]+/gu, '').trim().slice(0, 30) + ' ' + v[4] + ' ' + entryId.slice(0, 8) + '.' + ext;
+    const file = receiptFolder_().createFile(Utilities.newBlob(bytes, mime, name));
+    same.reverse().forEach(function (r) { receiptTrash_(r.file); receiptSheet_().deleteRow(r.row); });   // a new picture replaces the old one
+    const sh = receiptSheet_();
+    sh.getRange(sh.getLastRow() + 1, 1, 1, RECEIPT_HEADERS.length).setValues([[entryId, uid, file.getId(), name, bytes.length, auth.person, new Date()]]);
+    SpreadsheetApp.flush();
+    audit_(auth.person, same.length ? 'Receipt replaced' : 'Receipt added', describeRow_(v));
+    return { ok: true, size: bytes.length, replaced: same.length > 0 };
+  });
+}
+
+/** The picture of one of your own entries, as base64 (the file itself stays private in Drive). */
+function receiptGet_(p, auth) {
+  const entryId = String(p.entryId || '').trim();
+  const found = findOwnRow_(entryId, auth);
+  if (found.error) return { ok: false, error: found.error };
+  const rec = receiptRows_().filter(function (r) { return r.entry === entryId; })[0];
+  if (!rec) return { ok: false, error: 'No receipt' };
+  try {
+    const blob = DriveApp.getFileById(rec.file).getBlob();
+    return { ok: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+  } catch (e) { return { ok: false, error: 'Receipt file not found' }; }
+}
+
+function receiptDelete_(p, auth) {
+  return withLock_(function () {
+    const found = findOwnRow_(p.entryId, auth);
+    if (found.error) return { ok: false, error: found.error };
+    const entryId = String(p.entryId).trim();
+    if (!receiptRows_().some(function (r) { return r.entry === entryId; })) return { ok: true, none: true };
+    receiptRemove_(entryId); SpreadsheetApp.flush();
+    audit_(auth.person, 'Receipt removed', describeRow_(found.values));
+    return { ok: true };
+  });
 }
 
 // ======================================================================

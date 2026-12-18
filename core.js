@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   var DB_NAME = 'expense-tracker', DB_VERSION = 1;
-  var PERMANENT = /^Invalid /;   // the server will never accept these: flag them, do not retry
+  var PERMANENT = /^(Invalid |Receipt |Entry not found|Not your entry|Part of a fund transfer)/;   // the server will never accept these: flag them, do not retry
   var dbPromise = null;
 
   function open() {
