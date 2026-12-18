@@ -84,7 +84,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   S.recent=[{id:'tr-x-o',date:today,time:'10:00',category:'Zakat 🤲',amount:-500,payment:'Fund transfer',remarks:'Transfer to Hajj',deposit:true,transfer:true,person:'Ali',mine:true},{id:'e1',date:today,time:'09:00',category:'Groceries 🛒',amount:200,payment:'Cash',remarks:'',deposit:false,transfer:false,person:'Ali',mine:true}];
   d.querySelector('[data-tab=history]').click(); await until(()=>d.querySelectorAll('#histList .qrow').length>=2); await sleep(100);
   const hr=Array.from(d.querySelectorAll('#histList .qrow')); const tr=hr.find(r=>r.textContent.includes('Transfer to Hajj')), nr=hr.find(r=>r.textContent.includes('Groceries'));
-  ok(tr&&!tr.querySelector('button')&&nr&&nr.querySelectorAll('button').length===2,'History: a transfer row has no Edit or Delete; an ordinary entry still has both');
+  ok(tr&&!tr.querySelector('button')&&nr&&nr.querySelector('[data-act=edit]')&&nr.querySelector('[data-act=del]'),'History: a transfer row has no Edit or Delete; an ordinary entry still has both');
   ok(['xf.pick','xf.title','xf.save','xf.undo','xf.done','err.Not enough in the fund','err.Part of a fund transfer','err.Choose two different funds'].every(k=>w.I18N.has(k)),'the new texts exist');
   console.log('\n'+results.filter(Boolean).length+'/'+results.length+' checks passed'); process.exit(0);
 })();

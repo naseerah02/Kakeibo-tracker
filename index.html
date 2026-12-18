@@ -124,6 +124,10 @@
   .seg { display: flex; gap: 6px; margin: 8px 0; }
   .seg button { flex: 1; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; }
   .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #rcView[hidden] { display: none; }
+  #rcView { position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; }
+  #rcView img { max-width: 100%; max-height: 72vh; border-radius: 6px; background: #fff; }
+  #rcView .bar { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   #micBtn.live { background: var(--err); border-color: var(--err); color: #fff; }
   .drillable { cursor: pointer; } .drillable:active { opacity: .65; } .drillable .lab::after { content: ' \203A'; color: var(--muted); }
   .tbl { border-collapse: collapse; font-size: 12px; min-width: 100%; } .tbl th, .tbl td { padding: 5px 7px; text-align: end; white-space: nowrap; border-bottom: 1px solid var(--line); }
@@ -230,6 +234,10 @@
       <div id="favs" class="chips" hidden></div>
 
       <div id="voiceBar" hidden style="margin:2px 0 8px"><button id="micBtn" class="small" type="button">🎤 <span id="micLabel" data-i18n="voice.btn">Speak an entry</span></button><p id="micMsg" class="hint" style="margin:6px 0 0"></p></div>
+      <div id="smsBar" style="margin:2px 0 8px"><button id="smsBtn" class="small" type="button">&#9993; <span data-i18n="sms.btn">Paste a bank SMS</span></button>
+        <div id="smsBox" hidden style="margin-top:6px"><textarea id="smsText" rows="4" style="width:100%" autocomplete="off" spellcheck="false" data-i18n-ph="sms.ph" placeholder="Paste the bank, Easypaisa or JazzCash message here"></textarea>
+          <button id="smsFill" class="small primary" type="button" data-i18n="sms.fill">Fill the entry</button> <button id="smsClip" class="small" type="button" data-i18n="sms.clip">Paste from clipboard</button></div>
+        <p id="smsMsg" class="hint" style="margin:6px 0 0"></p></div>
       <label for="amount"><span data-i18n="f.amount">Amount</span> (<span id="cur">PKR</span>) *</label>
       <div class="amount-wrap"><span id="curTag">PKR</span><input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
       <p id="preview" hidden></p>
@@ -250,6 +258,10 @@
 
       <label for="remarks" data-i18n="f.remarks">Remarks / purpose</label>
       <input id="remarks" type="text" maxlength="200" placeholder="e.g. Monthly groceries, lunch, cab" data-i18n-ph="f.remarks.ph" autocomplete="off">
+
+      <div id="rcBar" style="margin:6px 0 8px"><button id="rcBtn" class="small" type="button">&#128206; <span data-i18n="rc.btn">Attach a receipt photo</span></button> <button id="rcClear" class="small" type="button" hidden data-i18n="rc.clear">Remove photo</button>
+        <p id="rcMsg" class="hint" style="margin:6px 0 0"></p></div>
+      <input id="rcFile" type="file" accept="image/*" hidden><input id="rcAddFile" type="file" accept="image/*" hidden>
 
       <label for="device" data-i18n="f.device">Device logged</label>
       <input id="device" type="text" readonly>
@@ -336,6 +348,7 @@
   <p class="foot"><a id="langBtn"></a><a id="installBtn" hidden data-i18n="foot.install">Install app</a><a id="bioToggle" hidden></a><a id="lockNow" hidden data-i18n="foot.lock">Lock now</a><a id="diagLink" data-i18n="foot.diag">Check connection</a><a id="resetLink" data-i18n="foot.reset">Reset this app</a></p>
 </main>
 <div id="printArea" hidden></div>
+<div id="rcView" hidden role="dialog" aria-modal="true"><p id="rcViewMsg" class="hint" style="color:#fff"></p><img id="rcImg" alt=""><div class="bar"><button id="rcReplace" class="small" type="button" data-i18n="rc.replace">Replace</button><button id="rcRemove" class="small danger" type="button" data-i18n="rc.remove">Remove receipt</button><button id="rcClose" class="small primary" type="button" data-i18n="rc.close">Close</button></div></div>
 <script src="i18n.js"></script>
 <script src="core.js"></script>
 <script src="voice.js"></script>
