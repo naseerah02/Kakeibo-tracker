@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.23', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.24', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -739,12 +739,16 @@
     } catch (e) { histNote = t('hist.offline'); }
     renderHistory();
   }
+  // A compact row: icon, category, date and remarks, amount. Tap it to open Edit, Delete and Receipt.
+  function catParts(c) { var m = /\p{Extended_Pictographic}/u.exec(c || ''); return { icon: m ? m[0] : '\u2022', name: String(c || '').replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, '').trim() || String(c || '') }; }
   function rowHtml(src, id, p, note) {
-    return '<div class="qrow"><div><b>' + esc(money(p.amount)) + '</b> &middot; ' + esc(p.category) + '</div>' +
-      '<div class="meta">' + esc(p.date) + ' ' + esc(p.time) + (p.remarks ? ' &middot; ' + esc(p.remarks) : '') + '</div>' +
-      (note ? '<div class="meta">' + esc(note) + '</div>' : '') + (src === 's' && !p.transfer ? '<button class="small" type="button" data-act="' + (p.receipt ? 'rcview' : 'rcadd') + '" data-id="' + esc(id) + '">&#128206; ' + esc(t(p.receipt ? 'rc.view' : 'rc.add')) + '</button>' : '') + (p.transfer ? '' :
+    var c = catParts(p.category);
+    return '<div class="qrow hrow"><div class="hmain" data-hrow><span class="hic" aria-hidden="true">' + esc(c.icon) + '</span>' +
+      '<div class="hmid"><b>' + esc(c.name) + '</b><div class="meta">' + esc(p.date) + ' ' + esc(p.time) + (p.remarks ? ' &middot; ' + esc(p.remarks) : '') + '</div>' +
+      (note ? '<div class="meta">' + esc(note) + '</div>' : '') + '</div><span class="hamt">' + esc(money(p.amount)) + '</span></div>' +
+      '<div class="hact" hidden>' + (src === 's' && !p.transfer ? '<button class="small" type="button" data-act="' + (p.receipt ? 'rcview' : 'rcadd') + '" data-id="' + esc(id) + '">&#128206; ' + esc(t(p.receipt ? 'rc.view' : 'rc.add')) + '</button>' : '') + (p.transfer ? '' :
       '<button class="small" type="button" data-act="edit" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.edit')) + '</button>' +
-      '<button class="small danger" type="button" data-act="del" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.delete')) + '</button>') + '</div>';
+      '<button class="small danger" type="button" data-act="del" data-src="' + src + '" data-id="' + esc(id) + '">' + esc(t('hist.delete')) + '</button>') + '</div></div>';
   }
   function renderHistory() {
     if (histNote) paint($('histNote'), histNote, 'warn');
@@ -875,11 +879,9 @@
     h += '<h3 class="sec">' + t('m.split') + '</h3>';
     if (!total) h += '<p class="hint">' + esc(t('m.nospend')) + '</p>';
     else {
-      h += '<div class="stack">' + KAKEIBO.map(function (ty) {
-        return s.byType[ty] ? '<div style="width:' + (s.byType[ty] / total * 100).toFixed(1) + '%;background:' + TYPE_COLORS[ty] + '"></div>' : '';
-      }).join('') + '</div><div class="legend">' + KAKEIBO.map(function (ty) {
+      h += '<div class="donutw">' + donutSvg(s.byType, total) + '<div class="legend">' + KAKEIBO.map(function (ty) {
         return '<span><span class="dot" style="background:' + TYPE_COLORS[ty] + '"></span>' + esc(typeLabel(ty)) + ' ' + fmt(s.byType[ty]) + ' (' + Math.round(s.byType[ty] / total * 100) + '%)</span>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
     }
     var cats = (s.byCategory || []).slice(0, 8);
     if (cats.length) {
@@ -916,7 +918,30 @@
     if (stale) h += t('m.last');
     $('monBody').innerHTML = h;
   }
+  // The period choices are chips; the hidden list stays as the one place the choice is kept.
+  function renderMonChips() {
+    var cur = $('monPeriod').value;
+    $('monChips').innerHTML = Array.prototype.map.call($('monPeriod').options, function (o) {
+      return '<button type="button" data-mp="' + o.value + '"' + (o.value === cur ? ' class="on"' : '') + '>' + esc(o.textContent) + '</button>';
+    }).join('');
+  }
+  $('monChips').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-mp]'); if (!b) return;
+    $('monPeriod').value = b.getAttribute('data-mp'); $('monPeriod').dispatchEvent(new Event('change'));
+  });
+  function donutSvg(byType, total) {
+    var r = 44, C = 2 * Math.PI * r, off = 0, segs = '';
+    KAKEIBO.forEach(function (ty) {
+      if (!byType[ty]) return;
+      var len = byType[ty] / total * C;
+      segs += '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="' + TYPE_COLORS[ty] + '" stroke-width="16" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 60 60)"/>';
+      off += len;
+    });
+    return '<svg class="donut" viewBox="0 0 120 120" role="img" aria-label="' + esc(t('m.split')) + '">' + segs +
+      '<text class="donut-c1" x="60" y="56" text-anchor="middle">' + esc(t('k.spent')) + '</text><text class="donut-c2" x="60" y="73" text-anchor="middle">' + fmt(total) + '</text></svg>';
+  }
   async function loadMonth() {
+    renderMonChips();
     var sel = +$('monPeriod').value;
     if (sel === 5) { await loadTrends(); return; }
     if (sel === 6) { await loadRange(); return; }
@@ -1017,6 +1042,17 @@
   }
 
   // ---------- Funds: the overview of every fund ----------
+  // Fund chips: All funds and each fund. Loans, Bills, Move money and Zakat are opened from More.
+  function renderFsChips() {
+    var cur = $('fsPick').value;
+    $('fsChips').innerHTML = Array.prototype.filter.call($('fsPick').options, function (o) { return o.value === '__all' || o.value.indexOf('__') !== 0; }).map(function (o) {
+      return '<button type="button" data-fp="' + esc(o.value) + '"' + (o.value === cur ? ' class="on"' : '') + '>' + esc(o.textContent) + '</button>';
+    }).join('');
+  }
+  $('fsChips').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-fp]'); if (!b) return;
+    $('fsPick').value = b.getAttribute('data-fp'); $('fsPick').dispatchEvent(new Event('change'));
+  });
   function fundCard(f) {
     var h = '<div class="fundcard" data-fo="' + esc(f.name) + '"><div class="fchead"><b>' + esc(f.name) + '</b><b class="' + (f.balance < 0 ? 'neg' : '') + '">' + signed(f.balance) + '</b></div>';
     if (f.target > 0 && f.targetDate) h += barRow(t('fo.st.' + (f.status === 'on-track' ? 'ontrack' : f.status)), f.progress + '%', f.progress, targetColor(f)) + targetLine(f);
@@ -1108,7 +1144,7 @@
     if (!cfg) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; return; }
     var want = fsFund || '__all';
     if (want !== '__all' && want !== '__zakat' && want !== '__loans' && want !== '__bills' && want !== '__transfer' && !list.some(function (f) { return f.name === want; })) want = '__all';
-    $('fsPick').value = want; fsFund = want;
+    $('fsPick').value = want; fsFund = want; renderFsChips();
     $('fsBody').hidden = want === '__zakat' || want === '__loans' || want === '__bills' || want === '__transfer'; $('trBody').hidden = want !== '__transfer'; $('zkBody').hidden = want !== '__zakat'; $('lnBody').hidden = want !== '__loans'; $('bnBody').hidden = want !== '__bills';
     if (want === '__transfer') { await loadTransfers(); return; }   // moving money between funds
     if (want === '__bills') { await loadBills(); return; }   // bills and committees
@@ -2388,7 +2424,8 @@
   });
 
   $('histList').addEventListener('click', function (ev) {
-    var b = ev.target.closest('button'); if (!b) return;
+    var b = ev.target.closest('button');
+    if (!b) { var hr = ev.target.closest('[data-hrow]'); if (hr && hr.nextElementSibling) hr.nextElementSibling.hidden = !hr.nextElementSibling.hidden; return; }
     var act = b.getAttribute('data-act'), src = b.getAttribute('data-src'), id = b.getAttribute('data-id');
     if (act === 'edit') startEdit(src, id);
     if (act === 'del') deleteEntry(src, id);
