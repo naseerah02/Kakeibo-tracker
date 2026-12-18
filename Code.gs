@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.17';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.18';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -456,13 +456,20 @@ function routeAction_(p) {
     case 'loan_repay': return loanRepay_(p, auth);
     case 'loan_delete': return loanDelete_(p, auth);
     case 'loan_payment_delete': return loanPaymentDelete_(p, auth);
+    case 'bills_list': return billsList_(auth);
+    case 'bill_save': return billSave_(p, auth);
+    case 'bill_pay': return billPay_(p, auth);
+    case 'bill_unpay': return billUnpay_(p, auth);
+    case 'bill_delete': return billDelete_(p, auth);
+    case 'upcoming': return upcomingList_(auth);
+    case 'reflections_list': return reflectionsList_(auth);
     case 'update': return updateEntry_(p, auth);
     case 'delete': return deleteEntry_(p, auth);
     case 'summary': return summaryFor_(p);
     case 'fund_statement': return fundStatement_(p);
     case 'funds_overview': return fundsOverview_();
     case 'health': return healthCheck_();
-    case 'zakat_get': return zakatGet_();
+    case 'zakat_get': return zakatGet_(auth);
     case 'zakat_save': return zakatSave_(p, auth);
     case 'zakat_paid': return zakatPaidFor_(p);
     case 'zakat_snapshot': return zakatSnapshot_(auth);
@@ -1170,6 +1177,7 @@ function fundReminderHtml_(t) {
  */
 function checkFundReminders() {
   try { checkLoanReminders_(); } catch (e) { Logger.log('Loan reminders failed: ' + e.message); }
+  try { checkBillReminders_(); } catch (e) { Logger.log('Bill reminders failed: ' + e.message); }
   if (!getSummaryEmails_().length) { Logger.log('No summary email in Settings!B2, so no fund reminders were sent.'); return; }
   const today = today_(), cfg = getConfig_();
   const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
@@ -1554,14 +1562,23 @@ function zakatHistory_() {
 }
 
 /** Everything the app's Zakat calculator shows: the saved inputs, the funds' balances, the result and the saved yearly records. */
-function zakatGet_() {
+/** Your own open loans for the Zakat calculator: what is owed to you and what you owe. Others' loans are left out so one loan is never counted in two people's Zakat. */
+function zakatLoans_(auth) {
+  if (!auth || !auth.person) return { owedToYou: 0, youOwe: 0, count: 0 };
+  const data = readLoans_(), today = today_();
+  const mine = data.loans.filter(function (l) { return plainKey_(l.owner) === plainKey_(auth.person); }).map(function (l) { return loanView_(l, data.pays, today, auth); });
+  const t = loanTotals_(mine);
+  return { owedToYou: t.owedToYou, youOwe: t.youOwe, count: t.open };
+}
+
+function zakatGet_(auth) {
   const today = today_(), st = zakatRead_(), cfg = getConfig_(), targets = fundTargets_(today);
   const funds = cfg.funds.map(function (f, i) { return { name: f.name, category: f.category, balance: targets[i] ? targets[i].balance : 0 }; });
   const zf = zakatFundOf_(cfg, st.settings.zakatFund);
   const paidFrom = st.settings.paidFrom || zakatAddDays_(today, -365);
   const paidFromFund = zf ? zakatPaid_(zf, paidFrom) : 0;
   return { ok: true, v: 1, today: today, settings: st.settings, items: st.items, funds: funds, zakatFund: zf ? zf.name : '', paidFrom: paidFrom, paidFromFund: paidFromFund,
-           result: zakatCalc_(st.settings, st.items, funds, paidFromFund), history: zakatHistory_(),
+           result: zakatCalc_(st.settings, st.items, funds, paidFromFund), history: zakatHistory_(), loans: zakatLoans_(auth),
            constants: { nisabSilverGrams: NISAB_SILVER_G, nisabGoldGrams: NISAB_GOLD_G, rate: 0.025 } };
 }
 
@@ -1610,7 +1627,7 @@ function zakatSave_(p, auth) {
     sh.getRange(16, 1, ZAKAT_MAX_ITEMS, 7).setValues(rows);
     audit_(auth.person, 'Zakat calculator saved', items.length + ' items, standard ' + standard);
   } finally { lock.releaseLock(); }
-  return zakatGet_();
+  return zakatGet_(auth);
 }
 
 /** Keeps this year's calculation in the Zakat tab's records (a record for the same Zakat date is replaced). */
@@ -2041,6 +2058,290 @@ function checkLoanReminders_() {
       htmlBody: '<p>' + esc2(what) + '. The loan ' + when + '.</p><p>Still outstanding: <b>' + money_(v.outstanding) + '</b>' + (l.notes ? '<br>Note: ' + esc2(l.notes) : '') + '</p>' });
     sh.loans.getRange(l.row, 11).setValue(key + '|' + l.due);
   });
+}
+
+// ======================================================================
+// Bills and committees
+// ======================================================================
+// Two tabs, made on first use: Bills (one row for each bill or committee) and BillPayments (one row for each month paid).
+// A BILL repeats every month on its due day (electricity, internet, school fee...). A COMMITTEE (a savings circle) is a fixed
+// monthly instalment for a set number of months from a start month, with an optional payout month. Both are kept apart from daily
+// spending: marking a month "paid" records the payment here and never adds an expense, so nothing is counted twice.
+// Visible to the owner, and to everyone if "visible to everyone" is Yes. Anyone who can see a bill can mark it paid; only the owner edits or deletes it.
+
+const BILLS = 'Bills', BILL_PAYMENTS = 'BillPayments', BILL_MAX = 300, BILL_LOOKBACK = 12;
+const BILL_HEADERS = ['ID', 'Kind', 'Name', 'Amount', 'Due day', 'Remind days before', 'Start month', 'Months', 'Payout month', 'Notes', 'Visible to everyone', 'Owner', 'Active', 'Last reminder'];
+const BILL_PAY_HEADERS = ['ID', 'Bill ID', 'Month', 'Date paid', 'Amount', 'Recorded by'];
+
+function ensureBillSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let a = ss.getSheetByName(BILLS), b = ss.getSheetByName(BILL_PAYMENTS);
+  if (!a) { a = ss.insertSheet(BILLS); a.getRange(1, 1, 1, BILL_HEADERS.length).setValues([BILL_HEADERS]).setFontWeight('bold'); }
+  if (!b) { b = ss.insertSheet(BILL_PAYMENTS); b.getRange(1, 1, 1, BILL_PAY_HEADERS.length).setValues([BILL_PAY_HEADERS]).setFontWeight('bold'); }
+  return { bills: a, pays: b };
+}
+
+function ymOf_(v) { return v instanceof Date ? dayStr_(v).slice(0, 7) : (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || '').trim().slice(0, 7)) ? String(v).trim().slice(0, 7) : ''); }
+function ymAdd_(ym, n) { const t = (+ym.slice(0, 4)) * 12 + (+ym.slice(5, 7) - 1) + n; return Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2); }
+function ymDiff_(a, b) { return ((+b.slice(0, 4)) * 12 + +b.slice(5, 7)) - ((+a.slice(0, 4)) * 12 + +a.slice(5, 7)); }
+/** The due date of a bill in a month (a due day of 31 means the last day of a shorter month). */
+function billDue_(ym, day) {
+  const dim = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+  return ym + '-' + ('0' + Math.min(Math.max(day, 1), dim)).slice(-2);
+}
+
+function readBills_() {
+  const sh = ensureBillSheets_(), bills = [], pays = [];
+  if (sh.bills.getLastRow() > 1) sh.bills.getRange(2, 1, sh.bills.getLastRow() - 1, BILL_HEADERS.length).getValues().forEach(function (r, i) {
+    if (!String(r[0] || '').trim()) return;
+    bills.push({ row: i + 2, id: String(r[0]), kind: String(r[1]).toLowerCase() === 'committee' ? 'committee' : 'bill', name: String(r[2] || ''), amount: loanNum_(r[3]),
+                 dueDay: Math.min(Math.max(parseInt(r[4], 10) || 1, 1), 31), remind: Math.min(Math.max(isNaN(parseInt(r[5], 10)) ? 3 : parseInt(r[5], 10), 0), 30),
+                 start: ymOf_(r[6]), months: parseInt(r[7], 10) || 0, payout: ymOf_(r[8]), notes: String(r[9] || ''), shared: String(r[10]).trim().toLowerCase() === 'yes',
+                 owner: String(r[11] || ''), active: String(r[12]).trim().toLowerCase() !== 'no', lastReminder: String(r[13] || '') });
+  });
+  if (sh.pays.getLastRow() > 1) sh.pays.getRange(2, 1, sh.pays.getLastRow() - 1, BILL_PAY_HEADERS.length).getValues().forEach(function (r, i) {
+    if (!String(r[0] || '').trim()) return;
+    pays.push({ row: i + 2, id: String(r[0]), billId: String(r[1]), month: ymOf_(r[2]), date: loanDate_(r[3]), amount: loanNum_(r[4]), by: String(r[5] || '') });
+  });
+  return { bills: bills, pays: pays };
+}
+
+/** The months a bill applies to, up to and including a given month (a committee stops after its last month). */
+function billMonthsUpTo_(b, ym) {
+  const first = b.start || ymAdd_(ym, -(BILL_LOOKBACK - 1));
+  const from = b.start && ymDiff_(b.start, ymAdd_(ym, -(BILL_LOOKBACK - 1))) > 0 ? ymAdd_(ym, -(BILL_LOOKBACK - 1)) : first;
+  const last = b.kind === 'committee' && b.months > 0 ? ymAdd_(b.start || from, b.months - 1) : '';
+  const out = [];
+  for (let m = from; ymDiff_(m, ym) >= 0 && out.length < 60; m = ymAdd_(m, 1)) { if (last && ymDiff_(m, last) < 0) break; out.push(m); }
+  return out;
+}
+
+/** One bill as the app sees it: what is next due, whether it is late, and (for a committee) how far along it is. */
+function billView_(b, pays, today, auth) {
+  const mine = pays.filter(function (x) { return x.billId === b.id; });
+  const paid = {}; mine.forEach(function (x) { paid[x.month] = x; });
+  const ym = today.slice(0, 7);
+  const upTo = billMonthsUpTo_(b, ym);
+  const unpaid = upTo.filter(function (m) { return !paid[m]; });
+  const last = b.kind === 'committee' && b.months > 0 && b.start ? ymAdd_(b.start, b.months - 1) : '';
+  let nextMonth = '', status = 'upcoming';
+  if (!b.active) status = 'paused';
+  else if (unpaid.length) nextMonth = unpaid[0];
+  else { const n = ymAdd_(ym, 1); nextMonth = (!last || ymDiff_(n, last) >= 0) && (!b.start || ymDiff_(b.start, n) >= 0) ? n : ''; status = nextMonth ? 'paid' : 'done'; if (upTo.length === 0 && b.start && ymDiff_(ym, b.start) > 0) { nextMonth = b.start; status = 'upcoming'; } }
+  const due = nextMonth ? billDue_(nextMonth, b.dueDay) : '';
+  const daysToDue = due ? daysBetween_(today, due) : null;
+  if (b.active && unpaid.length) status = daysToDue < 0 ? 'overdue' : daysToDue <= b.remind ? 'soon' : 'upcoming';
+  const v = { id: b.id, kind: b.kind, name: b.name, amount: b.amount, dueDay: b.dueDay, remind: b.remind, start: b.start, months: b.months, payout: b.payout, notes: b.notes, shared: b.shared, owner: b.owner,
+              active: b.active, mine: plainKey_(b.owner) === plainKey_(auth.person), status: status, nextMonth: nextMonth, due: due, daysToDue: daysToDue, unpaidMonths: unpaid.length,
+              paidThisMonth: !!paid[ym], payments: mine.sort(function (a, c) { return c.month.localeCompare(a.month); }).slice(0, 24).map(function (x) { return { id: x.id, month: x.month, date: x.date, amount: x.amount, by: x.by }; }) };
+  if (b.kind === 'committee') {
+    const paidInRange = mine.filter(function (x) { return !b.start || (ymDiff_(b.start, x.month) >= 0 && (!last || ymDiff_(x.month, last) >= 0)); });
+    v.paidCount = paidInRange.length; v.paidTotal = loanNum_(paidInRange.reduce(function (s2, x) { return s2 + x.amount; }, 0));
+    v.left = b.months > 0 ? Math.max(b.months - v.paidCount, 0) : null; v.leftTotal = v.left === null ? null : loanNum_(v.left * b.amount);
+    v.payoutIn = b.payout ? ymDiff_(ym, b.payout) : null;
+    if (b.months > 0 && !v.left) v.status = 'done';
+  }
+  return v;
+}
+
+function billVisible_(b, auth) { return b.shared || plainKey_(b.owner) === plainKey_(auth.person); }
+
+/** Late first, then due soonest; paid, paused and finished last. */
+function billSort_(a, b) {
+  const rank = function (v) { return v.status === 'overdue' ? 0 : v.status === 'soon' ? 1 : v.status === 'upcoming' ? 2 : v.status === 'paid' ? 3 : 4; };
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
+  return (a.due || '9999').localeCompare(b.due || '9999') || a.name.localeCompare(b.name);
+}
+
+function billTotals_(views, today) {
+  const ym = today.slice(0, 7), active = views.filter(function (v) { return v.active && v.status !== 'done'; });
+  const dueThisMonth = active.filter(function (v) { return v.nextMonth && v.nextMonth <= ym && v.status !== 'paid'; });
+  return { overdue: active.filter(function (v) { return v.status === 'overdue'; }).length, dueSoon: active.filter(function (v) { return v.status === 'soon'; }).length,
+           unpaidAmount: loanNum_(dueThisMonth.reduce(function (s2, v) { return s2 + v.amount * v.unpaidMonths; }, 0)), count: active.length };
+}
+
+function billsViews_(auth) {
+  const data = readBills_(), today = today_();
+  return { today: today, views: data.bills.filter(function (b) { return billVisible_(b, auth); }).map(function (b) { return billView_(b, data.pays, today, auth); }).sort(billSort_) };
+}
+
+function billsList_(auth) {
+  const r = billsViews_(auth);
+  return { ok: true, v: 1, today: r.today, bills: r.views, totals: billTotals_(r.views, r.today), defaultShared: getConfig_().loansDefaultShared };
+}
+
+function billReply_(id, auth) {
+  const r = billsViews_(auth), v = r.views.filter(function (x) { return x.id === id; })[0] || null;
+  return { ok: true, bill: v, totals: billTotals_(r.views, r.today) };
+}
+
+/** Adds a bill or committee, or changes one of your own (p.id). A new one carries a client id (p.cid) so a retry never adds it twice. */
+function billSave_(p, auth) {
+  const kind = p.kind === 'committee' ? 'committee' : (p.kind === 'bill' ? 'bill' : '');
+  const name = String(p.name || '').trim().slice(0, 60), amount = loanNum_(zakatParse_(p.amount)), notes = String(p.notes || '').trim().slice(0, 200);
+  if (!kind || !name) return { ok: false, error: 'Invalid bill' };
+  if (!(amount > 0) || amount >= 1e11) return { ok: false, error: 'Invalid amount' };
+  const dueDay = parseInt(p.dueDay, 10);
+  if (!(dueDay >= 1 && dueDay <= 31)) return { ok: false, error: 'Invalid due day' };
+  const remind = p.remind === undefined || p.remind === '' || p.remind === null ? 3 : parseInt(p.remind, 10);
+  if (!(remind >= 0 && remind <= 30)) return { ok: false, error: 'Invalid reminder days' };
+  const start = String(p.start || '').trim() ? ymOf_(p.start) : '', months = parseInt(p.months, 10) || 0, payout = String(p.payout || '').trim() ? ymOf_(p.payout) : '';
+  if (String(p.start || '').trim() && !start) return { ok: false, error: 'Invalid start month' };
+  if (String(p.payout || '').trim() && !payout) return { ok: false, error: 'Invalid payout month' };
+  if (kind === 'committee') {
+    if (!start) return { ok: false, error: 'A committee needs a start month' };
+    if (!(months >= 1 && months <= 60)) return { ok: false, error: 'A committee needs 1 to 60 months' };
+    if (payout && (ymDiff_(start, payout) < 0 || ymDiff_(payout, ymAdd_(start, months - 1)) < 0)) return { ok: false, error: 'Payout month is outside the committee' };
+  }
+  const shared = p.shared === undefined || p.shared === null ? getConfig_().loansDefaultShared : (p.shared === true || String(p.shared).toLowerCase() === 'true' || String(p.shared).toLowerCase() === 'yes');
+  const active = !(p.active === false || String(p.active).toLowerCase() === 'false' || String(p.active).toLowerCase() === 'no');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureBillSheets_(), data = readBills_();
+    // A bill with no start month begins in the month it is added, so months before that are never shown as unpaid.
+    const row = function (owner, last, oldStart) { return [kind === 'committee' ? 'Committee' : 'Bill', name, amount, dueDay, remind, start || oldStart || today_().slice(0, 7), kind === 'committee' ? months : '', kind === 'committee' ? payout : '', notes, shared ? 'Yes' : 'No', owner, active ? 'Yes' : 'No', last]; };
+    if (p.id) {
+      const b = data.bills.filter(function (x) { return x.id === String(p.id); })[0];
+      if (!b || !billVisible_(b, auth)) return { ok: false, error: 'Bill not found' };
+      if (plainKey_(b.owner) !== plainKey_(auth.person)) return { ok: false, error: 'Not your bill' };
+      sh.bills.getRange(b.row, 2, 1, 13).setValues([row(b.owner, b.lastReminder, b.start)]);
+      audit_(auth.person, 'bill changed', name + ' ' + amount);
+      return billReply_(b.id, auth);
+    }
+    const cid = String(p.cid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+    if (cid && data.bills.some(function (x) { return x.id === cid; })) return Object.assign(billReply_(cid, auth), { duplicate: true });
+    if (data.bills.length >= BILL_MAX) return { ok: false, error: 'Too many bills' };
+    const id = cid || Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    sh.bills.appendRow([id].concat(row(auth.person, '')));
+    audit_(auth.person, kind === 'committee' ? 'committee added' : 'bill added', name + ' ' + amount);
+    return billReply_(id, auth);
+  } finally { lock.releaseLock(); }
+}
+
+/** Marks one month paid. Anyone who can see the bill can do it. One payment for each bill and month: a repeat changes nothing. */
+function billPay_(p, auth) {
+  const date = cleanDate_(p.date || today_());
+  if (!date) return { ok: false, error: 'Invalid date' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureBillSheets_(), data = readBills_(), b = data.bills.filter(function (x) { return x.id === String(p.id); })[0];
+    if (!b || !billVisible_(b, auth)) return { ok: false, error: 'Bill not found' };
+    const view = billView_(b, data.pays, today_(), auth);
+    const month = String(p.month || '').trim() ? ymOf_(p.month) : (view.nextMonth || today_().slice(0, 7));
+    if (!month) return { ok: false, error: 'Invalid month' };
+    if (b.start && ymDiff_(b.start, month) < 0) return { ok: false, error: 'Month is before the start' };
+    if (b.kind === 'committee' && b.months > 0 && ymDiff_(month, ymAdd_(b.start, b.months - 1)) < 0) return { ok: false, error: 'Month is after the committee ends' };
+    if (ymDiff_(today_().slice(0, 7), month) > 1) return { ok: false, error: 'Month is too far ahead' };
+    if (data.pays.some(function (x) { return x.billId === b.id && x.month === month; })) return Object.assign(billReply_(b.id, auth), { duplicate: true });
+    const amount = p.amount === undefined || p.amount === '' || p.amount === null ? b.amount : loanNum_(zakatParse_(p.amount));
+    if (!(amount > 0) || amount >= 1e11) return { ok: false, error: 'Invalid amount' };
+    sh.pays.appendRow([Utilities.getUuid().replace(/-/g, '').slice(0, 8), b.id, month, date, amount, auth.person]);
+    audit_(auth.person, 'bill paid', b.name + ' ' + month + ' ' + amount);
+    return billReply_(b.id, auth);
+  } finally { lock.releaseLock(); }
+}
+
+/** Takes back one month marked paid by mistake. */
+function billUnpay_(p, auth) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureBillSheets_(), data = readBills_(), x = data.pays.filter(function (y) { return y.id === String(p.id); })[0];
+    if (!x) return { ok: false, error: 'Payment not found' };
+    const b = data.bills.filter(function (y) { return y.id === x.billId; })[0];
+    if (!b || !billVisible_(b, auth)) return { ok: false, error: 'Payment not found' };
+    sh.pays.deleteRow(x.row);
+    audit_(auth.person, 'bill payment removed', b.name + ' ' + x.month);
+    return billReply_(b.id, auth);
+  } finally { lock.releaseLock(); }
+}
+
+function billDelete_(p, auth) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureBillSheets_(), data = readBills_(), b = data.bills.filter(function (x) { return x.id === String(p.id); })[0];
+    if (!b || !billVisible_(b, auth)) return { ok: false, error: 'Bill not found' };
+    if (plainKey_(b.owner) !== plainKey_(auth.person)) return { ok: false, error: 'Not your bill' };
+    data.pays.filter(function (x) { return x.billId === b.id; }).map(function (x) { return x.row; }).sort(function (a, c) { return c - a; }).forEach(function (r) { sh.pays.deleteRow(r); });
+    sh.bills.deleteRow(b.row);
+    audit_(auth.person, 'bill deleted', b.name);
+    return Object.assign(billReply_(b.id, auth), { bill: null, deleted: b.id });
+  } finally { lock.releaseLock(); }
+}
+
+/**
+ * Part of the daily job: an unpaid bill or committee month emails its owner (the owner only) once when it comes within its reminder
+ * days, once on the due day, and once when it is 3 days late. Each message goes out once for each month. Paid and paused ones are never mentioned.
+ */
+function checkBillReminders_() {
+  const sh = ensureBillSheets_(), data = readBills_(), today = today_();
+  const RANK = { b: 1, d: 2, l: 3 };
+  data.bills.forEach(function (b) {
+    const v = billView_(b, data.pays, today, { person: '' });
+    if (!b.active || !v.due || !v.unpaidMonths) return;
+    const d = v.daysToDue;
+    const stage = d <= -3 ? 'l' : d <= 0 ? 'd' : d <= b.remind ? 'b' : '';
+    if (!stage) return;
+    const last = b.lastReminder.split(':'), lastYm = last[0], lastStage = last[1] || '';
+    if (lastYm === v.nextMonth && (RANK[lastStage] || 0) >= RANK[stage]) return;
+    if (lastYm > v.nextMonth) return;
+    const to = personEmail_(b.owner);
+    if (!to) return;
+    const esc2 = function (x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+    const when = d < 0 ? 'was due ' + (-d) + ' day' + (-d === 1 ? '' : 's') + ' ago' : d === 0 ? 'is due today' : 'is due in ' + d + ' day' + (d === 1 ? '' : 's') + ' (' + fmtDate_(v.due) + ')';
+    const label = b.kind === 'committee' ? 'Committee instalment' : 'Bill';
+    const extra = b.kind === 'committee' && v.left !== null ? '<br>Instalments left: ' + v.left + (b.payout ? ' | Payout month: ' + MONTH_NAMES[+b.payout.slice(5, 7) - 1] + ' ' + b.payout.slice(0, 4) : '') : '';
+    MailApp.sendEmail({ to: to, subject: label + ' reminder: ' + b.name + (d < 0 ? ' is overdue' : d === 0 ? ' is due today' : ' due in ' + d + ' day' + (d === 1 ? '' : 's')), name: 'Family Expense Tracker',
+      htmlBody: '<p>' + esc2(label) + ' <b>' + esc2(b.name) + '</b> ' + when + '.</p><p>Amount: <b>' + money_(b.amount) + '</b>' + (v.unpaidMonths > 1 ? '<br>' + v.unpaidMonths + ' months are unpaid' : '') + extra + (b.notes ? '<br>Note: ' + esc2(b.notes) : '') + '</p><p>Open the app, Funds tab, Bills and committees, and tap Paid when it is done.</p>' });
+    sh.bills.getRange(b.row, 14).setValue(v.nextMonth + ':' + stage);
+  });
+}
+
+/** What is coming up in the next 30 days: scheduled recurring expenses (the Recurring tab) and unpaid bills and committee instalments you can see. */
+function upcomingList_(auth) {
+  const today = today_(), ym = today.slice(0, 7), items = [], horizon = 30;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RECURRING);
+  const asYm = function (v) { return v instanceof Date ? dayStr_(v).slice(0, 7) : String(v || '').slice(0, 7); };
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 11).getValues().forEach(function (r) {
+    const name = String(r[0]).trim(), amount = Number(r[1]);
+    if (!name || String(r[9]).trim().toLowerCase() !== 'yes' || !(amount > 0)) return;
+    const owner = String(r[5] || '').trim();
+    if (owner && !getConfig_().householdHistory && plainKey_(owner) !== plainKey_(auth.person)) return;
+    for (let k = 0; k <= 1; k++) {
+      const m = ymAdd_(ym, k);
+      if (r[7] instanceof Date && asYm(r[7]) > m) continue;
+      if (r[8] instanceof Date && asYm(r[8]) < m) continue;
+      if (k === 0 && asYm(r[10]) === m) continue;          // already added this month
+      const due = billDue_(m, parseInt(r[6], 10) || 1), d = daysBetween_(today, due);
+      if (d < 0 || d > horizon) continue;
+      items.push({ type: 'recurring', name: name, amount: loanNum_(amount), due: due, daysToDue: d, category: String(r[2] || ''), payment: String(r[3] || ''), person: owner });
+    }
+  });
+  const data = readBills_();
+  data.bills.filter(function (b) { return billVisible_(b, auth); }).forEach(function (b) {
+    const v = billView_(b, data.pays, today, auth);
+    if (!b.active || !v.due || v.status === 'paid' || v.status === 'done') return;
+    if (v.daysToDue > horizon) return;
+    items.push({ type: b.kind, name: b.name, amount: b.amount, due: v.due, daysToDue: v.daysToDue, status: v.status, id: b.id });
+  });
+  items.sort(function (a, c) { return a.due.localeCompare(c.due) || a.name.localeCompare(c.name); });
+  return { ok: true, v: 1, today: today, items: items, total: loanNum_(items.reduce(function (s2, x) { return s2 + x.amount; }, 0)), horizon: horizon };
+}
+
+/** Your own saved reflections, newest first (the last 36). A reflection is personal, so nobody else's is shown. */
+function reflectionsList_(auth) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(REFLECTIONS);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, v: 1, items: [] };
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues(), items = [];
+  for (let i = rows.length - 1; i >= 0 && items.length < 36; i--) {
+    const r = rows[i];
+    if (plainKey_(String(r[1])) !== plainKey_(auth.person)) continue;
+    items.push({ date: r[0] instanceof Date ? dayStr_(r[0]) : String(r[0] || '').slice(0, 10), kind: String(r[2]), label: String(r[3] || ''), q1: String(r[4] || ''), q2: String(r[5] || ''), q3: String(r[6] || ''), numbers: String(r[7] || '') });
+  }
+  return { ok: true, v: 1, items: items };
 }
 
 // ======================================================================
@@ -2562,7 +2863,8 @@ function buildDashboard() {
   // Kakeibo split (rows 35-39, includes Savings)
   sh.getRange('A33').setValue('Kakeibo split').setFontWeight('bold').setFontSize(12);
   sh.getRange('A34:C34').setValues([['Type', 'Spent', 'Share']]);
-  sh.getRange(35, 1, 5, 1).setValues(KAKEIBO_TYPES.map(t => [t]));
+  // Plain-text labels (format set to text first, so nothing can be read as a formula or a name).
+  sh.getRange(35, 1, 5, 1).setNumberFormat('@').setValues(KAKEIBO_TYPES.map(t => [t]));
   const kk = KAKEIBO_TYPES.map(function (t, i) {
     const r = 35 + i;
     return ['=SUMIFS(' + A + ',' + K + ',A' + r + ',' + dateM + ')', '=IF(SUM($B$35:$B$39)=0,"",B' + r + '/SUM($B$35:$B$39))'];
