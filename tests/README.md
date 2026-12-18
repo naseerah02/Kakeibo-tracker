@@ -40,6 +40,7 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_sms_app.js` | Paste a bank SMS on the Add tab: fills the fields, saves nothing by itself, repeat warning, offline, clipboard. |
 | `test_receipts.js` | Receipt photos on the backend: validation, retry safety, replace, remove, owner only, the Drive folder, deleted with the entry. |
 | `test_receipts_app.js` | Receipt photos in the app: attach, queued behind the entry, offline, refusals, History view, add and remove. |
+| `test_cache.js` | The read cache for the heavy reports: a repeat read is served from the cache, every change through the app recomputes it, per person, a new day, errors and oversize reports are not kept, the sign-in token is never stored, and a missing cache still works. |
 | `test_transfers.js` | Moving money between funds on the backend (two rows that add up to zero, retry safety, not enough money, undo, single rows protected, balances, audit) and the evening reminder email (off by default, who gets it, once a day, the 9pm job). |
 | `test_transfers_app.js` | The Move money screen: validation, the same id on a retry, refusals, undo, offline, balances in the pickers, labels in History. |
 | `test_bills_app.js` | The Bills screen: validation, add a bill and a committee, every badge, Paid and Remove, change and delete, other people's bills, offline, the coming-up list, Past reflections, the update notice, Zakat from loans, Urdu. |

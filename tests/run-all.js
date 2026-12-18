@@ -28,6 +28,7 @@ const suites = [
   ['test_sms_app.js',          'App: the SMS paste on the Add tab'],
   ['test_receipts.js',         'Receipt photos on the backend: validation, retry safety, replace, remove, owner only, Drive folder'],
   ['test_receipts_app.js',     'App: receipt photos (attach, queue behind the entry, offline, refusals, History view / add / remove)'],
+  ['test_cache.js',            'Backend: the read cache for the heavy reports (repeat reads, changes, per-person, day rollover, token never stored)'],
   ['test_transfers.js',        'Transfers between funds, the evening reminder email'],
   ['test_transfers_app.js',    'App: the Move money screen, History labels'],
   ['test_bills_app.js',        'App: the Bills screen, upcoming list, past reflections, update notice, Zakat from loans'],
