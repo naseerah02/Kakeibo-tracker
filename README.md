@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.22)
+# Kakeibo Family Expense Tracker (Android, v2.23)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -77,7 +77,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 1185 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1202 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -405,6 +405,14 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 3. What changed: a Teal colour theme (light and dark), a header band, a floating bottom bar (Add, History, Reports, Funds, More) and a **More** menu. More holds Reflect, Loans, Bills and committees, Zakat, Move money, language, fingerprint, Lock now, Check connection and Reset this app. The footer links are tucked into More once you are signed in.
 4. The lock screen is fingerprint first: with a fingerprint set up, a large fingerprint button shows and the PIN box is hidden behind **Use PIN instead**. It opens by itself if the fingerprint is not recognised. Without a fingerprint, the PIN box is shown as before.
 5. Three new texts need a native-speaker check in Urdu: More, Use PIN instead, Close.
+
+### From version 2.22 to 2.23 (new look, step 2)
+
+1. `Code.gs` did not change. Keep script version 2.21.
+2. Upload the changed app files to GitHub: `index.html`, `app.js`, `i18n.js` and `sw.js`. Open the app twice.
+3. **Add screen:** the budget summary is now a Teal card at the top, then Speak and Paste SMS, then a big **Amount**, **Category** and **Remarks**. Kakeibo type, payment mode, date, time, receipt photo and device are under **More details**, which shows a one-line summary (for example "Needs, Easypaisa") and opens when you edit an entry. **Save Record** stays above the bottom bar while you scroll.
+4. **Sign-in screens:** icons on the setup, code and PIN screens, and six boxes for the emailed code. Typing six digits still verifies automatically.
+5. One new text needs a native-speaker check in Urdu: More details.
 
 ---
 
@@ -1551,7 +1559,7 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **1185 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1202 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).

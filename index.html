@@ -180,6 +180,34 @@
   #pinWrap.collapsed, #pinToggle[hidden] { display: none; }
   #pinToggle { display: block; text-align: center; margin: 14px 0 0; padding: 10px; font-size: 15px; font-weight: 600; color: var(--accent); text-decoration: underline; cursor: pointer; }
   @media (prefers-color-scheme: dark) { .tab.on { color: #fff; background: rgba(255,255,255,.16); } }
+
+  /* ---- step 2: Add screen and sign-in ---- */
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+  .quick > div { margin: 0 !important; }
+  .quick > #smsBar:has(#smsBox:not([hidden])) { flex-basis: 100%; }
+  #banner:not(.over):not(.warn) { background: var(--hero); color: #fff; border: 0; border-radius: 16px; padding: 14px 16px; font-size: 15px; }
+  #banner:not(.over):not(.warn) b { font-size: 18px; }
+  #banner:not(.over):not(.warn) small, #banner:not(.over):not(.warn) .neg { color: var(--onhero); }
+  .amount-wrap { margin-top: 4px; }
+  #amount { padding: 16px 12px 16px 64px; font-size: 34px; font-weight: 600; text-align: center; background: var(--tint); border: 0; border-radius: 16px; }
+  .amount-wrap span { left: 16px; }
+  .fold { margin: 14px 0 6px; padding: 4px 12px 10px; border: 1px solid var(--line); border-radius: 14px; }
+  .fold > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; list-style: none; }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: '\25BE'; color: var(--muted); }
+  .fold[open] > summary::after { content: '\25B4'; }
+  #moreSum { flex: 1; text-align: end; font-weight: 400; }
+  #save { position: sticky; bottom: 82px; z-index: 5; box-shadow: 0 6px 18px rgba(8,80,65,.25); }
+  .fold[open] ~ #save { position: static; box-shadow: none; }
+  .aicon { width: 64px; height: 64px; margin: 6px auto 12px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--tint); color: var(--accent); }
+  .aicon svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #setup .hint, #activate .hint, #pinSet .hint { text-align: center; }
+  .otpw { position: relative; }
+  .otpb { display: flex; gap: 8px; }
+  .otpb i { flex: 1; height: 54px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 24px; font-weight: 600; background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
+  .otpb i.on { border-color: var(--accent); background: var(--tint); }
+  .otpw #otpCode { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; letter-spacing: 0; }
+  #pin1, #pin2, #pinIn { background: var(--tint); border: 0; border-radius: 14px; padding: 14px; }
 </style>
 </head>
 <body>
@@ -191,6 +219,7 @@
 
   <!-- 1. First-time setup (only if this phone has no saved link) -->
   <section id="setup" hidden>
+    <div class="aicon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg></div>
     <p class="hint" data-i18n-html="setup.hint">Open the personal link for this phone, or fill in these two things. Run <b>showLinks()</b> in Apps Script to see them.</p>
     <label for="sApi" data-i18n="setup.api">Web app URL (ends in /exec)</label>
     <input id="sApi" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
@@ -202,11 +231,12 @@
 
   <!-- 2. Sign in with an emailed code -->
   <section id="activate" hidden>
+    <div class="aicon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div>
     <p class="hint" data-i18n="act.intro">To keep the family sheet private, each phone signs in once with a 6-digit code sent to the email address saved for you in the sheet.</p>
     <button id="otpSend" class="primary" type="button" data-i18n="act.send">Email me a code</button>
     <div id="otpBox" hidden>
       <label for="otpCode" data-i18n="act.code">6-digit code</label>
-      <input id="otpCode" class="pin" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      <div class="otpw"><div class="otpb" id="otpBoxes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><input id="otpCode" class="pin" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
       <button id="otpVerify" class="primary" type="button" data-i18n="act.verify">Verify</button>
       <p style="text-align:center;margin:10px 0 0"><button id="otpResend" class="small" type="button" disabled data-i18n="act.resend">Send again</button></p>
     </div>
@@ -216,6 +246,7 @@
 
   <!-- 3. Create a PIN -->
   <section id="pinSet" hidden>
+    <div class="aicon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>
     <p class="hint" data-i18n="pinset.hint">Choose a PIN of 4 to 6 digits. You will enter it whenever you open the app.</p>
     <label for="pin1" data-i18n="pinset.new">New PIN</label>
     <input id="pin1" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
@@ -268,11 +299,13 @@
       <div id="fundChips" class="chips" hidden></div>
       <div id="favs" class="chips" hidden></div>
 
+      <div class="quick">
       <div id="voiceBar" hidden style="margin:2px 0 8px"><button id="micBtn" class="small" type="button">🎤 <span id="micLabel" data-i18n="voice.btn">Speak an entry</span></button><p id="micMsg" class="hint" style="margin:6px 0 0"></p></div>
       <div id="smsBar" style="margin:2px 0 8px"><button id="smsBtn" class="small" type="button">&#9993; <span data-i18n="sms.btn">Paste a bank SMS</span></button>
         <div id="smsBox" hidden style="margin-top:6px"><textarea id="smsText" rows="4" style="width:100%" autocomplete="off" spellcheck="false" data-i18n-ph="sms.ph" placeholder="Paste the bank, Easypaisa or JazzCash message here"></textarea>
           <button id="smsFill" class="small primary" type="button" data-i18n="sms.fill">Fill the entry</button> <button id="smsClip" class="small" type="button" data-i18n="sms.clip">Paste from clipboard</button></div>
         <p id="smsMsg" class="hint" style="margin:6px 0 0"></p></div>
+      </div>
       <label for="amount"><span data-i18n="f.amount">Amount</span> (<span id="cur">PKR</span>) *</label>
       <div class="amount-wrap"><span id="curTag">PKR</span><input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
       <p id="preview" hidden></p>
@@ -280,26 +313,29 @@
       <label for="category"><span data-i18n="f.category">Category</span> *</label>
       <select id="category"></select>
 
-      <div class="row">
-        <div><label for="type" data-i18n="f.type">Kakeibo type</label><select id="type"></select></div>
-        <div><label for="payment" data-i18n="f.payment">Payment mode</label><select id="payment"></select></div>
-      </div>
-      <p id="payNote" class="meta" hidden style="margin:-4px 0 8px"></p>
-
-      <div class="row">
-        <div><label for="date" data-i18n="f.date">Date</label><input id="date" type="date"></div>
-        <div><label for="time" data-i18n="f.time">Time</label><input id="time" type="time"></div>
-      </div>
-
       <label for="remarks" data-i18n="f.remarks">Remarks / purpose</label>
       <input id="remarks" type="text" maxlength="200" placeholder="e.g. Monthly groceries, lunch, cab" data-i18n-ph="f.remarks.ph" autocomplete="off">
 
-      <div id="rcBar" style="margin:6px 0 8px"><button id="rcBtn" class="small" type="button">&#128206; <span data-i18n="rc.btn">Attach a receipt photo</span></button> <button id="rcClear" class="small" type="button" hidden data-i18n="rc.clear">Remove photo</button>
-        <p id="rcMsg" class="hint" style="margin:6px 0 0"></p></div>
-      <input id="rcFile" type="file" accept="image/*" hidden><input id="rcAddFile" type="file" accept="image/*" hidden>
+      <details id="moreDetails" class="fold">
+        <summary><span data-i18n="f.more">More details</span><span id="moreSum" class="meta"></span></summary>
+        <div class="row">
+          <div><label for="type" data-i18n="f.type">Kakeibo type</label><select id="type"></select></div>
+          <div><label for="payment" data-i18n="f.payment">Payment mode</label><select id="payment"></select></div>
+        </div>
+        <p id="payNote" class="meta" hidden style="margin:-4px 0 8px"></p>
 
-      <label for="device" data-i18n="f.device">Device logged</label>
-      <input id="device" type="text" readonly>
+        <div class="row">
+          <div><label for="date" data-i18n="f.date">Date</label><input id="date" type="date"></div>
+          <div><label for="time" data-i18n="f.time">Time</label><input id="time" type="time"></div>
+        </div>
+
+        <div id="rcBar" style="margin:10px 0 8px"><button id="rcBtn" class="small" type="button">&#128206; <span data-i18n="rc.btn">Attach a receipt photo</span></button> <button id="rcClear" class="small" type="button" hidden data-i18n="rc.clear">Remove photo</button>
+          <p id="rcMsg" class="hint" style="margin:6px 0 0"></p></div>
+        <input id="rcFile" type="file" accept="image/*" hidden><input id="rcAddFile" type="file" accept="image/*" hidden>
+
+        <label for="device" data-i18n="f.device">Device logged</label>
+        <input id="device" type="text" readonly>
+      </details>
 
       <button id="save" class="primary" type="button" data-i18n="save.record">Save Record</button>
       <p style="text-align:center;margin:10px 0 0"><button id="favSave" class="small" type="button" data-i18n="fav.save">&#9734; Save as favourite</button></p>

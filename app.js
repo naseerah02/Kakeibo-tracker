@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.22', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.23', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -266,7 +266,16 @@
   }
 
   // Under the amount: what the week, the month and the category limit would look like if you save this entry.
+  // One line under "More details" so the choices that are folded away stay visible.
+  function renderMoreSum() {
+    var parts = [], ty = $('type').selectedOptions && $('type').selectedOptions[0], py = $('payment').selectedOptions && $('payment').selectedOptions[0], dt = $('date').value;
+    if (ty && ty.textContent) parts.push(ty.textContent);
+    if (py && py.textContent) parts.push(py.textContent);
+    if (dt && dt !== todayStr()) parts.push(dt);
+    $('moreSum').textContent = parts.join(' \u00b7 ');
+  }
   function renderPreview() {
+    renderMoreSum();
     var box = $('preview'), est = estimate();
     var amount = parseFloat(($('amount').value || '').replace(/,/g, ''));
     if (editing || !cfg || !(amount > 0)) { box.hidden = true; return; }
@@ -546,7 +555,7 @@
         conn.token = r.token; conn.person = r.person; await Core.kvSet('conn', conn);
         if (forgot) { await Core.kvDel('pin'); pinRec = null; await Core.kvDel('bio'); bioRec = null; }
         forgot = false; forceActivate = false; locked = false;
-        $('otpCode').value = ''; $('otpBox').hidden = true; $('otpSend').hidden = false; $('otpMsg').textContent = '';
+        $('otpCode').value = ''; paintOtp(); $('otpBox').hidden = true; $('otpSend').hidden = false; $('otpMsg').textContent = '';
         route();
         if (screen === 'main') afterUnlock();
       } else { $('otpMsg').textContent = errText((r && r.error) || t('otp.bad')); }
@@ -647,6 +656,7 @@
 
   // ---------- edit and delete ----------
   function renderEdit() {
+    if (editing) $('moreDetails').open = true;   // an entry being edited shows all its fields
     $('voiceBar').hidden = !voiceSupported() || !!editing;
     $('editBar').hidden = !editing;
     $('depositBar').hidden = !depositMode || !!editing;
@@ -2420,7 +2430,14 @@
   $('otpSend').addEventListener('click', sendCode);
   $('otpResend').addEventListener('click', sendCode);
   $('otpVerify').addEventListener('click', verifyCode);
+  function paintOtp() {
+    var v = $('otpCode').value, bx = $('otpBoxes').children;
+    for (var i = 0; i < bx.length; i++) { bx[i].textContent = v.charAt(i); bx[i].className = i === Math.min(v.length, 5) && d_active() ? 'on' : ''; }
+  }
+  function d_active() { return document.activeElement === $('otpCode'); }
+  ['input', 'focus', 'blur'].forEach(function (ev) { $('otpCode').addEventListener(ev, paintOtp); });
   $('otpCode').addEventListener('input', function () { if (this.value.length === 6) verifyCode(); });
+  ['type', 'payment', 'date'].forEach(function (id) { $(id).addEventListener('change', renderMoreSum); });
   $('actCancel').addEventListener('click', function () { forceActivate = false; forgot = false; route(); });
   $('actChange').addEventListener('click', async function () {
     if (queue.length && !confirm(t('change.confirm', { n: queue.length }))) return;

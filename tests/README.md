@@ -50,6 +50,7 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
 | `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
 | `test_shell_app.js` | Teal shell: bottom bar, More menu (opens Funds screens, Reflect, language, lock), fingerprint-first lock screen, new texts, cache name |
+| `test_add_app.js` | Add screen layout (amount, category, remarks, More details fold with its summary line, sticky Save), six code boxes and sign-in icons |
 
 ## When to run them
 
