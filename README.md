@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.17)
+# Kakeibo Family Expense Tracker (Android, v2.18)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -28,20 +28,21 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 15. [Backups](#backups)
 16. [Reports: trends, a custom range, and the entries behind a category](#reports-trends-a-custom-range-and-the-entries-behind-a-category)
 17. [Loans and lending](#loans-and-lending)
-18. [Export and print](#export-and-print)
-19. [Personal allowances](#personal-allowances)
-20. [Voice entry](#voice-entry)
-21. [Zakat calculator](#zakat-calculator)
-22. [Payment mode groups](#payment-mode-groups)
-23. [Check connection](#check-connection)
-24. [Offline behaviour](#offline-behaviour)
-25. [Customising](#customising)
-26. [Updating](#updating)
-27. [Troubleshooting](#troubleshooting)
-28. [Limits and known limitations](#limits-and-known-limitations)
-29. [API reference](#api-reference)
-30. [Testing checklist](#testing-checklist)
-31. [Automated tests](#automated-tests)
+18. [Bills and committees](#bills-and-committees)
+19. [Export and print](#export-and-print)
+20. [Personal allowances](#personal-allowances)
+21. [Voice entry](#voice-entry)
+22. [Zakat calculator](#zakat-calculator)
+23. [Payment mode groups](#payment-mode-groups)
+24. [Check connection](#check-connection)
+25. [Offline behaviour](#offline-behaviour)
+26. [Customising](#customising)
+27. [Updating](#updating)
+28. [Troubleshooting](#troubleshooting)
+29. [Limits and known limitations](#limits-and-known-limitations)
+30. [API reference](#api-reference)
+31. [Testing checklist](#testing-checklist)
+32. [Automated tests](#automated-tests)
 
 ---
 
@@ -65,9 +66,12 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Personal allowances** | A monthly allowance (pocket money) for each person you choose, with a banner, a preview and a report. |
 | **Voice entry** | A microphone button on the form: say "450 groceries easypaisa" and it fills the amount, category and payment mode for you to check and save. English and Urdu. |
 | **Loans and lending** | A Loans screen for money you lent or borrowed: repayments, due dates, who owes what, and email reminders to the person who added the loan. Kept apart from your spending. |
+| **Bills and committees** | A screen for monthly bills and committee (savings circle) instalments: tap **Paid** each month, see what is late or due soon, and get an email before the due day. It also shows everything coming up in the next 30 days, recurring expenses included. |
+| **Past reflections** | On the Reflect tab, a list of your earlier weekly and monthly reflections with the answers you wrote. |
+| **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 848 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 977 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -143,6 +147,8 @@ tests/                     Automated checks (run on your computer, never uploade
 | `Audit` | Log of device sign-ins, edits and deletes (loans too) |
 | `Loans` | One row for each loan: who, how much, dates, notes, who can see it, who added it. Made the first time a loan is added |
 | `LoanPayments` | One row for each repayment on a loan. Made with `Loans` |
+| `Bills` | One row for each bill or committee: name, amount, due day, reminder days, start month, number of months and payout month (committees), who can see it, who added it. Made the first time one is added |
+| `BillPayments` | One row for each month marked paid. Made with `Bills` |
 | `Dashboard` | Formulas and charts, rebuilt by `buildDashboard()` |
 
 ---
@@ -183,7 +189,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.17"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.18"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -328,7 +334,7 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 ### From version 2.12 to 2.13
 
 1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy).
-2. **Reload the sheet**, then run **Expense Tracker > Rebuild dashboard**. This is needed: the Dashboard is built from formulas stored in the sheet, so the fix for the `#ERROR!` label and the new note do not appear until you rebuild it.
+2. **Reload the sheet**, then run **Expense Tracker > Rebuild the dashboard**. This is needed: the Dashboard is built from formulas stored in the sheet, so the fix for the `#ERROR!` label and the new note do not appear until you rebuild it.
 3. Run **Expense Tracker > Fix older payment names** (after a backup) if the Dashboard's payment table shows zeros.
 4. Upload `index.html`, `app.js`, `i18n.js` and `sw.js` to GitHub, replacing the old ones.
 5. Open the app online and tap **Check connection**: the script version should show 2.13.
@@ -354,6 +360,15 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 3. Upload the **ten** app files to GitHub, replacing the old ones (no new file this time).
 4. Open the app online on each phone. **Check connection** should show script version 2.17. Reports now has **Trends** and **Custom range**, and Funds has **Loans (lent and borrowed)**.
 5. For loan reminders, make sure each person's email address is in `Settings` column I (next to their name in column H).
+
+### From version 2.17 to 2.18
+
+1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). Nothing in your sheet changes. The `Bills` and `BillPayments` tabs are made by themselves the first time a bill is added.
+2. **Deploy > Manage deployments > pencil > New version > Deploy.**
+3. You do **not** need to run **installTriggers** again: the existing daily job (`checkFundReminders`) now also sends bill and committee reminders.
+4. Upload the **ten** app files to GitHub, replacing the old ones (no new file this time). The service worker cache is now `expense-app-v21`.
+5. Open the app online on each phone. **Check connection** should show script version 2.18. Funds has **Bills and committees**, the Reflect tab has **Past reflections**, and the Zakat calculator has **From your Loans**. After the next upload, phones that already have the app open show **A new version of the app is ready. Reload**.
+6. In the sheet, choose **Expense Tracker > Rebuild the dashboard**. The Kakeibo split labels are now plain text, which fixes `#NAME?` in the Type column if your Dashboard was built by an older version.
 
 ---
 
@@ -786,6 +801,8 @@ Kakeibo is about looking back. Choose **This week**, **Last week**, **This month
 
 Then answer three short questions (different for weeks and months) and tap **Save reflection**. It goes to the `Reflections` tab with the numbers of that period. It works offline: it is saved on the phone and sent later.
 
+**Past reflections.** Below the Save button, open **Past reflections** to read your earlier ones (the last 36): the period, the date you saved it, your three answers and the numbers of that period. Only **your own** reflections are listed. It needs the internet the first time; after that the last list you loaded still shows offline.
+
 ### Summary emails
 
 - **Weekly:** Sunday around 8pm. This week's spending against the allowance, the month so far, top categories, fund balances and targets, and a link to open the app.
@@ -890,6 +907,35 @@ A loan is money you **lent** (it is owed to you) or **borrowed** (you owe it). I
 
 ---
 
+## Bills and committees
+
+The **Bills and committees** screen is in the **Funds** tab: choose **Bills and committees** in the box (or open the link `#bills`).
+
+Two kinds of regular payment live here, apart from your daily spending:
+
+- A **bill** repeats every month on a due day (electricity, internet, school fee, rent).
+- A **committee** (a savings circle) is a fixed instalment every month for a set number of months from a start month, with an optional **payout month**, the month you receive the pot.
+
+Marking a month **paid** only records the payment here. It **never adds an expense**, so nothing is counted twice. If you want the payment in your spending too, add it as an expense as usual, or use a Recurring row.
+
+**The screen.** At the top: **To pay this month** (everything still unpaid up to this month, counting every unpaid month), how many are **Late**, and how many are **Due soon**. Each bill is a card with its amount, its due day, and a badge: *Due in 5 days*, *Due today*, *Late by 3 days*, *Paid · next 10 Jul*, *Paused* or *Finished*. A bill with several unpaid months also says "3 months unpaid". A committee also shows a progress bar, "Paid 2 of 6", "4 left (PKR 40,000)" and its payout month. The order is late first, then due soon, then the rest by date, with paid, paused and finished ones last.
+
+**Add one.** Tap **Add a bill or committee**: the type, a name, the amount, the **due day** (1 to 31; 31 means the last day of a shorter month), **how many days before** you want the reminder (0 to 30, 3 to begin with), an optional note, and **Visible to everyone**. A bill with no start month begins in the month you add it, so earlier months are never shown as unpaid. For a **committee** you also give the **start month**, the **number of months** (1 to 60) and, if you like, your **payout month** (it must be inside the committee).
+
+**Mark it paid.** Tap **Paid** on the card. It marks the **oldest unpaid month**, so if you are behind, tap once for each month. Tap a card to open it: it lists each month paid, with the date and who marked it, and **Remove** takes one back if it was a mistake. A month can only be paid once, so a second tap, or a retry after a bad signal, changes nothing.
+
+**Change, pause and delete.** On your own bills, **Change** edits anything (untick **Active** to pause a bill; its payments are kept) and **Delete** asks first and removes the bill with its payment record.
+
+**Who can see and change one.** Like loans: **Visible to everyone: Yes** means everyone signed in sees it and **anyone can mark it Paid** (so whoever pays the electricity can tick it), but **only the person who added it** can change or delete it. **No** means only that person sees it, and anyone else is told "Bill not found". `Settings!B6` (the same switch as for loans) sets what new ones start as.
+
+**Reminders.** Every morning (the same daily job as fund and loan reminders) an email goes to **the person who added it, and only to them** (at their address in `Settings` column I), **once** when the due date comes within the reminder days, **once** on the due day, and **once** when it is 3 days late. Each goes out once for each month. Paid and paused bills are never mentioned, and a committee email also says how many instalments are left and the payout month.
+
+**Coming up.** Below the bills, **Coming up in the next 30 days** lists what is about to happen, soonest first: recurring expenses that have not been added yet this month (and next month's first runs), unpaid bills and committee instalments (a late one is listed too, marked as late), and a total. With the household switch off, you only see recurring expenses that belong to you.
+
+**Limits and notes.** Changing a bill needs the internet (the last list you loaded still shows offline). Up to 300 bills. Names are cut at 60 characters and notes at 200. A bill looks back at most 12 months for unpaid ones. Every change is written to the `Audit` tab.
+
+---
+
 ## Export and print
 
 Every report can leave the app in three ways: **Print / Save as PDF**, **Download CSV**, and **Share CSV**. Each report ends with these buttons, and History has an **Export entries** panel for any dates.
@@ -991,6 +1037,8 @@ Tap **Speak an entry** (the microphone) at the top of the Add form, say the expe
 
 In the app, open the **Funds** tab and choose **Zakat calculator** at the bottom of the box (or tap the button at the bottom of **All funds**). It works out how much Zakat is due from the figures you enter, using the rules below. It is **a calculator, not a fatwa**: what counts as zakatable, and which debts may be taken off, differs between schools, so every figure is yours to choose. Ask a scholar about anything you are unsure of.
 
+**From your Loans.** If you have open loans (see [Loans and lending](#loans-and-lending)), the item list shows a **From your Loans** block: what is still **owed to you** and what **you owe**, from **your own** loans only (a loan someone else added is never counted in your Zakat, so it is not counted twice). **Add as asset** puts the owed amount into your assets as "Loans I gave (owed to me)", under *Money owed to you*; **Add as debt** puts what you owe into your debts as "Loans I took (I owe)". Nothing is added until you tap, tapping again updates the same line, and you still tap **Save** to keep it. Whether a loan counts, and how, differs between schools and cases (for example a loan you do not expect back), so edit or delete the line as you decide.
+
 **The rules it uses**
 
 - Zakat is **2.5%** (one fortieth) of your **net wealth**, once that wealth reaches the **nisab** and has been held for a lunar year.
@@ -1072,7 +1120,7 @@ Entries made before the grouped list used plain names such as `Cash`, `Easypaisa
 1. Make a backup first: **Expense Tracker > Back up now**.
 2. Use **Expense Tracker > Fix older payment names**. It lists every older name your entries and recurring rows still use, and the mode in your list it most likely means, for example `Cash` becomes `Physical Cash (PKR)` (4 entries), `Easypaisa` and `JazzCash` become `Telecom Wallets`, `Bank Transfer` becomes `IBFT`. It also lists the names it could not match, and leaves those alone.
 3. Read the list and answer **Yes** to change them. This cannot be undone.
-4. Rebuild the Dashboard (**Expense Tracker > Rebuild dashboard**) or change its month, so it shows the new totals.
+4. Rebuild the Dashboard (**Expense Tracker > Rebuild the dashboard**) or change its month, so it shows the new totals.
 
 Its guesses are only used when the mode is in your list, and a guess is a guess: `Bank Transfer` could be IBFT, Raast or RTGS. If you disagree, answer **No** and use **Merge an older payment mode** instead, which does one name at a time and lets you choose the mode.
 
@@ -1223,7 +1271,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | My old payment mode is under "Older names" | That is where modes that entries still use are kept when the grouped list is loaded. Use **Merge an older payment mode** to fold it into a new mode, or leave it. |
 | A payment shows as `Other` | The mode you chose is not in `Settings` column J, so it was saved as `Other`. Add it to the list. |
 | The Dashboard's payment table shows 0 for the groups and everything in the last row | The entries in that month use payment names that are **not in your list** (for example `Cash` from before the grouped list). A red note under the table names them. Use **Expense Tracker > Fix older payment names**, then change the Dashboard month or rebuild it. See [Payment mode groups](#payment-mode-groups). |
-| The Dashboard's last payment row shows `#ERROR!` instead of its label | That was a fault in version 2.12. Update to 2.13, then run **Expense Tracker > Rebuild dashboard**: the Dashboard is made of formulas stored in the sheet, so it does not change until you rebuild it. |
+| The Dashboard's last payment row shows `#ERROR!` instead of its label | That was a fault in version 2.12. Update to 2.13, then run **Expense Tracker > Rebuild the dashboard**: the Dashboard is made of formulas stored in the sheet, so it does not change until you rebuild it. |
 | A group in the Dashboard's payment table is missing | The table shows the first seven groups in `Settings` column K. Give every mode a group, or keep to seven groups. |
 | The Zakat calculator asks for a price | The nisab needs the price per gram of the metal for the standard you chose. Enter it, or switch the standard. |
 | My result differs from another calculator or my scholar | The usual reasons are the nisab standard (silver or gold), what is counted (jewellery, shares, the Zakat fund, money owed to you) and which debts are taken off. Each of these is a figure or a choice you make here. |
@@ -1239,6 +1287,11 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | "Voice entry needs an internet connection" | Chrome sends the speech to an online service. Connect and try again, or type the entry. |
 | It picked the wrong category by voice | It learns your words from your recent entries once you have used a word twice for a category. Check the fields before saving; they are suggestions. |
 | The category bars do not open entries | The app files are older than 2.17: upload all ten and reopen the app online. |
+| "Bill not found" / "Only the person who added a bill can change it" | A private bill is only seen by the person who added it; a shared one can be marked Paid by anyone but changed only by its owner. |
+| A bill shows months unpaid that I already paid | Tap **Paid** once for each month, or open the card; **Paid** marks the oldest unpaid month first. A bill only looks back 12 months, or to its start month. |
+| No bill reminder email arrived | The person who added it needs an email address in `Settings` column I, the bill must be active and unpaid, and the daily job (`checkFundReminders`) must be installed. The email goes once when it comes within the reminder days, once on the due day and once 3 days late. |
+| "A new version of the app is ready" | A newer copy of the app has been installed in the background. Tap **Reload** when you are not in the middle of an entry. |
+| `#NAME?` in the Dashboard's Kakeibo split | Run **Expense Tracker > Rebuild the dashboard** after pasting the 2.18 `Code.gs`. If it stays, click the cell and tell me what it contains. |
 | "Not your loan" | Only the person who added a loan can repay, edit or delete it. Others can read it if it is shared. |
 | A loan is missing | If it was added as private, only the person who added it can see it. Check `Settings!B6` for the default. |
 | No loan reminder email arrived | The loan needs a **due date**, the person who added it needs an email address in `Settings` column I, and the daily job (`checkFundReminders`) must be installed (**Check connection** shows it). Each reminder goes out once. |
@@ -1303,7 +1356,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.17"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.18"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1317,13 +1370,20 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 | `health` | yes | none | `{"ok":true,"version":...,"tz":...,"triggers":{runRecurring, checkFundReminders, sendWeeklySummary, sendMonthlySummary, runBackup: true/false},"emailQuota":n,"lastBackup":{at, ok, name or error}|null,"missingTabs":[...],"expenseRows":n,"payments":{"entriesNotInList":n,"modes":[...]}}`: used by the Check connection screen. Nothing personal in it |
 | `funds_overview` | yes | none | `{"ok":true,"funds":[...],"totals":{...}}`: for every fund its balance, collected and spent to date, this month's collection and spending, and its target status. `totals` has the combined balance, targets, amount still to reach and the number behind |
 | `fund_statement` | yes | `fund` (the fund's name) | `{"ok":true,"v":2,"fund":{...},"months":[...],"deposits":[...],"dispersals":[...],...}`. `fund` has the opening balance, `collectedToDate`, `spentToDate`, balance and the target details. `months` lists the ledger months up to today (collected, spent, deposits, balance). `deposits` are entries whose Device Name is `Recurring`; `dispersals` are all others in the fund's category. Each list holds up to 100 entries from any person, newest first, with a `counted` flag, plus `depositCount`, `depositTotal`, `dispersalCount`, `dispersalTotal` and `earlierCount` |
-| `zakat_get` | yes | none | The calculator's saved figures and items, the funds' balances, the result, Zakat paid from the Zakat fund and the saved records |
+| `zakat_get` | yes | none | The calculator's saved figures and items, `loans` (`owedToYou`, `youOwe`, `count`: your own open loans), the funds' balances, the result, Zakat paid from the Zakat fund and the saved records |
 | `zakat_save` | yes | `settings`, `items` | Saves the whole calculator (refuses a bad number, date, standard, fund or item, and changes nothing) and returns what `zakat_get` returns |
 | `zakat_paid` | yes | `fund`, `from` | `{"ok":true,"paid":n}`: what was paid out of the fund from that date (spending only, never deposits) |
 | `zakat_snapshot` | yes | none | Saves this year's record and returns the saved records |
 | `zakat_apply_target` | yes | `date` | Sets the Zakat fund's target to what is still to pay, with that date, and makes the fund count its balance |
 | `year_report` | yes | `year` (default: this year) | `{"ok":true,"year":...,"months":[...],"totals":{...},"byType":{...},"categories":[...],"people":[...],"payments":[...],"biggest":{...},"funds":[...],"prev":{...}}`. `months` is the scorecard: for each month up to today its income, goal, allowance, spent, fixed costs, savings, left, variance, whether the goal was met and the savings rate |
 | `summary` | yes | `period` (`week` or `month`), `date`, optional `detail: true` | `{"ok":true,"stats":{...},"prev":{...}}`. With `detail`, `stats` also has `byCategory`, `daily` and (for months) `weeks`, and the reply includes fund balances in `funds` the fund targets in `targets`, and the category limits in `limits`. |
+| `bills_list` | yes | none | `{"ok":true,"bills":[...],"totals":{overdue,dueSoon,unpaidAmount,count},"today":...}`: the bills and committees you can see, each with its status, next due month and date, unpaid months, payments and (committees) `paidCount`, `left`, `leftTotal`, `payoutIn` |
+| `bill_save` | yes | `kind` (`bill`/`committee`), `name`, `amount`, `dueDay`, `remind`, `start`, `months`, `payout`, `notes`, `shared`, `active`; `id` to change one of yours, `cid` (a client id) for a new one | The bill and the totals. The same `cid` again returns the existing bill with `"duplicate":true` and adds nothing |
+| `bill_pay` | yes | `id`, optional `month` (`YYYY-MM`, default the oldest unpaid), `date`, `amount` | The bill. One payment for each bill and month; a repeat returns `"duplicate":true` |
+| `bill_unpay` | yes | `id` (the payment's id) | The bill |
+| `bill_delete` | yes | `id` | `{"ok":true,"deleted":id,...}`; removes its payments too |
+| `upcoming` | yes | none | `{"ok":true,"items":[{type:"recurring"|"bill"|"committee",name,amount,due,daysToDue,...}],"total":n,"horizon":30}` |
+| `reflections_list` | yes | none | `{"ok":true,"items":[{date,kind,label,q1,q2,q3,numbers}]}`: your own, newest first, the last 36 |
 | `reflect` | yes | `kind` (`Weekly`/`Monthly`), `date`, `q1`, `q2`, `q3`, `id` | `{"ok":true}` |
 
 - `date` accepts `YYYY-MM-DD` or `DD/MM/YYYY`; `time` is `HH:mm`. Both default to now.
@@ -1391,10 +1451,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **848 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **977 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the twenty suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the twenty-two suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

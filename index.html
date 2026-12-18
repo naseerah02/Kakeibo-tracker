@@ -132,6 +132,7 @@
   .chk { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; } .chk input { width: auto; }
   .lnform { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
   .lnbadge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+  .lnbadge.ok { color: var(--ok); border-color: var(--ok); }
   .lnbadge.over { color: var(--err); border-color: var(--err); } .lnbadge.soon { color: var(--warn); border-color: var(--warn); }
   .exportbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
   #printArea { display: none; }
@@ -212,6 +213,7 @@
 
     <div id="tabAdd">
       <p class="banner" id="banner" hidden></p>
+      <div class="banner" id="updBanner" hidden><span id="updText"></span> <button class="small" id="updBtn" type="button"></button></div>
       <div class="banner" id="limitNote" hidden></div>
       <div class="banner" id="allowNote" hidden></div>
       <div class="banner" id="fundNote" hidden><span id="fundNoteText"></span><button id="fundNoteX" class="small" type="button" style="margin-top:8px" data-i18n="fundnote.hide">Hide for today</button></div>
@@ -291,6 +293,7 @@
       <div id="fsBody" style="margin-top:12px"></div>
       <div id="zkBody" class="zk" style="margin-top:12px" hidden></div>
       <div id="lnBody" style="margin-top:12px" hidden></div>
+      <div id="bnBody" style="margin-top:12px" hidden></div>
     </div>
 
     <div id="tabReflect" hidden>
@@ -306,6 +309,7 @@
       <label id="q3l" for="q3"></label><textarea id="q3" rows="3" maxlength="1500"></textarea>
       <button id="refSave" class="primary" type="button" data-i18n="ref.save">Save reflection</button>
       <p id="refStatus"></p>
+      <details id="refPast" style="margin-top:14px"><summary data-i18n="rp.title">Past reflections</summary><div id="refPastBody" style="margin-top:8px"></div></details>
     </div>
 
     <div id="queueBox" hidden>

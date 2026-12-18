@@ -12,6 +12,7 @@ const suites = [
   ['test_zakat.js',            'Backend: Zakat calculation, saved state, yearly records, fund target'],
   ['test_household.js',        'Backend: personal allowances and the household history'],
   ['test_loans.js',            'Backend: loans and lending (adding, repaying, who sees what, reminders)'],
+  ['test_bills.js',            'Backend: bills and committees, upcoming list, past reflections, reminders'],
   ['test_insights.js',         'Backend: custom date range report, category drill-down, trends'],
   ['test_voice.js',            'Voice entry: the phrase parser (digits, English, Urdu, Roman Urdu)'],
   ['test_export.js',           'Export: CSV and print page engine, every report model, both languages'],
@@ -23,6 +24,7 @@ const suites = [
   ['test_household_voice_app.js', 'App: allowance banner and report, everyone\'s entries, the microphone'],
   ['test_export_app.js',       'App: print / PDF, CSV and share buttons, and the History range export'],
   ['test_loans_app.js',        'App: the Loans screen (add, repay, settle, edit, delete, others\' loans, offline, Urdu)'],
+  ['test_bills_app.js',        'App: the Bills screen, upcoming list, past reflections, update notice, Zakat from loans'],
   ['test_insights_app.js',     'App: category drill-down, Trends and Custom range reports'],
   ['test_limits_bio_urdu.js',  'App: category limits, fingerprint lock, Urdu'],
 ];

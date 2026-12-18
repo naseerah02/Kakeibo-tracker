@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.17', MIN_SCRIPT = '2.17';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.18', MIN_SCRIPT = '2.18';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -351,7 +351,8 @@
     if (h === 'zakat' || h === 'qurbani') { tab = 'add'; pendingFund = h; }
     else if (/^fund-./.test(h)) { tab = 'add'; pendingFund = norm(h.slice(5)); }          // #fund-hajj for any fund you add
     else if (h === 'zakat-calculator') { tab = 'funds'; fsFund = '__zakat'; pendingFund = ''; }
-    else if (h === 'loans') { tab = 'funds'; fsFund = '__loans'; pendingFund = ''; }   // (#zakat is the Pay Zakat shortcut)
+    else if (h === 'loans') { tab = 'funds'; fsFund = '__loans'; pendingFund = ''; }
+    else if (h === 'bills') { tab = 'funds'; fsFund = '__bills'; pendingFund = ''; }   // (#zakat is the Pay Zakat shortcut)
     else if (['add', 'history', 'month', 'funds', 'reflect'].indexOf(h) >= 0) { tab = h; pendingFund = ''; }
     else return;
     if (screen === 'main') { renderTabs(); onTab(tab); tryFund(); }
@@ -1080,12 +1081,13 @@
   }
   async function loadFunds() {
     var list = (cfg && cfg.funds) || [];
-    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__loans', '__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v === '__loans' ? t('ln.pick') : v; });
+    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__loans', '__bills', '__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v === '__loans' ? t('ln.pick') : v === '__bills' ? t('bn.pick') : v; });
     if (!cfg) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; return; }
     var want = fsFund || '__all';
-    if (want !== '__all' && want !== '__zakat' && want !== '__loans' && !list.some(function (f) { return f.name === want; })) want = '__all';
+    if (want !== '__all' && want !== '__zakat' && want !== '__loans' && want !== '__bills' && !list.some(function (f) { return f.name === want; })) want = '__all';
     $('fsPick').value = want; fsFund = want;
-    $('fsBody').hidden = want === '__zakat' || want === '__loans'; $('zkBody').hidden = want !== '__zakat'; $('lnBody').hidden = want !== '__loans';
+    $('fsBody').hidden = want === '__zakat' || want === '__loans' || want === '__bills'; $('zkBody').hidden = want !== '__zakat'; $('lnBody').hidden = want !== '__loans'; $('bnBody').hidden = want !== '__bills';
+    if (want === '__bills') { await loadBills(); return; }   // bills and committees
     if (want === '__loans') { await loadLoans(); return; }   // loans and lending
     if (want === '__zakat') { await loadZakat(); return; }   // the Zakat calculator
     if (!list.length) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('fs.none')) + '</p>'; return; }
@@ -1237,7 +1239,7 @@
              paid: { fromFund: rnd(z.paidFromFund), elsewhere: rnd(st.paidElsewhere), total: paidTotal }, remaining: Math.max(0, due - paidTotal) };
   }
   function zkAdopt(r) {
-    zk = { settings: r.settings, items: r.items, funds: r.funds, zakatFund: r.zakatFund, paidFrom: r.paidFrom, paidFromFund: r.paidFromFund, history: r.history || [], today: r.today };
+    zk = { settings: r.settings, items: r.items, funds: r.funds, zakatFund: r.zakatFund, paidFrom: r.paidFrom, paidFromFund: r.paidFromFund, history: r.history || [], today: r.today, loans: r.loans || null };
     zkDirty = false; zkEdit = null;
   }
   function zkMsg(text, bad) { var m = $('zkMsg'); if (m) { m.textContent = text || ''; m.className = bad ? 'err' : 'hint'; } }
@@ -1263,8 +1265,22 @@
       '<button id="zkItAdd" class="small" type="button">' + esc(t(e ? 'zk.f.updbtn' : 'zk.f.addbtn')) + '</button>' +
       (e ? ' <button id="zkItCancel" class="small" type="button">' + esc(t('zk.f.cancel')) + '</button>' : '');
   }
+  // Money lent and borrowed on the Loans screen, offered as a Zakat asset and a Zakat debt. It is a suggestion: nothing is added until you tap.
+  function zkLoansHtml() {
+    var l = zk && zk.loans;
+    if (!l || !(l.owedToYou > 0 || l.youOwe > 0)) return '';
+    return '<h3 class="sec">' + esc(t('zk.loan.title')) + '</h3><p class="meta">' + esc(t('zk.loan.help')) + '</p>' +
+      (l.owedToYou > 0 ? '<div class="qrow"><div>' + esc(t('zk.loan.asset', { amt: money(l.owedToYou) })) + '</div><div class="meta"><button id="zkLoanAsset" class="small" type="button">' + esc(t('zk.loan.add.asset')) + '</button></div></div>' : '') +
+      (l.youOwe > 0 ? '<div class="qrow"><div>' + esc(t('zk.loan.debt', { amt: money(l.youOwe) })) + '</div><div class="meta"><button id="zkLoanDebt" class="small" type="button">' + esc(t('zk.loan.add.debt')) + '</button></div></div>' : '');
+  }
+  function zkTakeLoans(type) {
+    var l = zk.loans, desc = t(type === 'asset' ? 'zk.loan.desc.asset' : 'zk.loan.desc.debt'), amt = type === 'asset' ? l.owedToYou : l.youOwe;
+    var have = zk.items.filter(function (i) { return i.type === type && i.description === desc; })[0];
+    if (have) have.amount = amt; else zk.items.push({ id: zkId(), type: type, group: type === 'asset' ? 'Money owed to you' : 'Debts due', description: desc, amount: amt, note: '' });
+    zkDirty = true; zkMsg(t(have ? 'zk.loan.updated' : 'zk.loan.added')); renderZkItems(); renderZkResult();
+  }
   function renderZkItems() {
-    $('zkItems').innerHTML = '<h3 class="sec">' + esc(t('zk.s.items')) + '</h3>' + zkRows('asset') + '<h3 class="sec">' + esc(t('zk.s.debts')) + '</h3>' + zkRows('debt') + zkItemForm();
+    $('zkItems').innerHTML = '<h3 class="sec">' + esc(t('zk.s.items')) + '</h3>' + zkRows('asset') + '<h3 class="sec">' + esc(t('zk.s.debts')) + '</h3>' + zkRows('debt') + zkLoansHtml() + zkItemForm();
     var gsel = $('zkItGroup'), tsel = $('zkItType');
     if (gsel && tsel) gsel.disabled = tsel.value === 'debt';
   }
@@ -1404,6 +1420,8 @@
     var id = tg.id, ed = tg.getAttribute && tg.getAttribute('data-zkedit'), dl = tg.getAttribute && tg.getAttribute('data-zkdel');
     if (ed) { zkEdit = ed; renderZkItems(); return; }
     if (dl) { zk.items = zk.items.filter(function (i) { return i.id !== dl; }); zkEdit = null; zkDirty = true; renderZkItems(); renderZkResult(); return; }
+    if (id === 'zkLoanAsset') { zkTakeLoans('asset'); return; }
+    if (id === 'zkLoanDebt') { zkTakeLoans('debt'); return; }
     if (id === 'zkItCancel') { zkEdit = null; renderZkItems(); return; }
     if (id === 'zkItAdd') {
       var desc = $('zkItDesc').value.trim(), amt = zkNum($('zkItAmt').value), type = $('zkItType').value;
@@ -1769,6 +1787,167 @@
   });
   $('lnBody').addEventListener('change', function (ev) { if (ev.target.hasAttribute('data-lnsettled')) { lnSettled = ev.target.checked; renderLoans(false); } });
 
+  // ---------- Bills and committees ----------
+  var bnData = null, bnUp = null, bnForm = null, bnNote = null, bnOpen = '';
+  function bnBadge(b) {
+    if (b.status === 'paused') return { text: t('bn.st.paused'), cls: '' };
+    if (b.status === 'done') return { text: t('bn.st.done'), cls: 'ok' };
+    if (b.status === 'paid') return { text: t('bn.st.paid') + (b.due ? ' \u00b7 ' + t('bn.next', { date: b.due }) : ''), cls: 'ok' };
+    return bnWhen(b.daysToDue, b.status === 'soon' ? 'soon' : '');
+  }
+  function bnWhen(n, cls) {
+    if (n < 0) return { text: n === -1 ? t('bn.over.1') : t('bn.over', { n: -n }), cls: 'over' };
+    return { text: n === 0 ? t('bn.due.today') : n === 1 ? t('bn.due.tomorrow') : t('bn.due.in', { n: n }), cls: cls || '' };
+  }
+  function bnPayable(b) { return b.active && (b.status === 'overdue' || b.status === 'soon' || b.status === 'upcoming') && !!b.nextMonth; }
+  function billCard(b) {
+    var open = bnOpen === b.id, bd = bnBadge(b);
+    var h = '<div class="fundcard" data-bn="' + esc(b.id) + '"><div class="fchead"><b>' + esc(b.name) + '</b><b class="' + (b.status === 'overdue' ? 'neg' : '') + '">' + esc(money(b.amount)) + '</b></div>';
+    h += '<div class="meta">' + esc(t('bn.kind.' + b.kind)) + ' &middot; ' + esc(t('bn.dueday', { d: b.dueDay })) + ' <span class="lnbadge ' + bd.cls + '">' + esc(bd.text) + '</span>' +
+         (b.unpaidMonths > 1 ? ' <span class="lnbadge over">' + esc(t('bn.unpaid', { n: b.unpaidMonths })) + '</span>' : '') + '</div>';
+    if (b.kind === 'committee' && b.months) {
+      var pct = Math.round(b.paidCount / b.months * 100);
+      h += barRow(t('bn.prog', { paid: b.paidCount, total: b.months }), pct + '%', pct, b.status === 'done' ? 'var(--ok)' : '');
+      h += '<div class="meta">' + esc(t('bn.left', { n: b.left, amt: money(b.leftTotal) })) + (b.payout ? ' &middot; ' + esc(t('bn.payout', { month: b.payout })) : '') + '</div>';
+    }
+    if (bnPayable(b)) h += '<div class="exportbar"><button class="primary" type="button" data-bnpay="' + esc(b.id) + '">' + esc(t('bn.paid')) + '</button></div>';
+    if (open) {
+      h += '<div class="meta">' + esc(b.shared ? t('ln.shared') : t('ln.private')) + (b.mine ? '' : ' &middot; ' + esc(t('bn.owner', { name: b.owner }))) + '</div>';
+      if (b.notes) h += '<div class="meta">' + esc(b.notes) + '</div>';
+      h += '<h3 class="sec">' + esc(t('bn.pays')) + '</h3>' + (b.payments.length ? b.payments.map(function (x) {
+        return '<div class="qrow"><div><b>' + esc(x.month) + '</b> &middot; ' + esc(money(x.amount)) + '</div><div class="meta">' + esc(x.date) + ' &middot; ' + esc(x.by) +
+               ' <button class="small" type="button" data-bnunpay="' + esc(x.id) + '">' + esc(t('bn.remove')) + '</button></div></div>';
+      }).join('') : '<p class="hint">' + esc(t('bn.nopays')) + '</p>');
+      if (b.mine) h += '<div class="exportbar"><button class="small" type="button" data-bnedit="' + esc(b.id) + '">' + esc(t('bn.edit')) + '</button><button class="small" type="button" data-bndel="' + esc(b.id) + '">' + esc(t('bn.delete')) + '</button></div>';
+    }
+    return h + '</div>';
+  }
+  function bnFormHtml() {
+    var f = bnForm, edit = f.mode === 'edit';
+    return '<div class="lnform" id="bnForm"><b>' + esc(edit ? t('bn.edit') + ': ' + f.bill.name : t('bn.add')) + '</b>' +
+      '<label for="bnFkind">' + esc(t('bn.f.kind')) + '</label><select id="bnFkind"><option value="bill">' + esc(t('bn.f.kind.bill')) + '</option><option value="committee">' + esc(t('bn.f.kind.committee')) + '</option></select>' +
+      '<label for="bnFname">' + esc(t('bn.f.name')) + '</label><input id="bnFname" type="text" maxlength="60">' +
+      '<label for="bnFamount">' + esc(t('bn.f.amount')) + '</label><input id="bnFamount" type="text" inputmode="decimal">' +
+      '<div class="row2"><div><label for="bnFday">' + esc(t('bn.f.day')) + '</label><input id="bnFday" type="number" inputmode="numeric" min="1" max="31"></div>' +
+      '<div><label for="bnFremind">' + esc(t('bn.f.remind')) + '</label><input id="bnFremind" type="number" inputmode="numeric" min="0" max="30"></div></div>' +
+      '<label for="bnFstart">' + esc(t('bn.f.start')) + '</label><input id="bnFstart" type="month">' +
+      '<div id="bnCom"><div class="row2"><div><label for="bnFmonths">' + esc(t('bn.f.months')) + '</label><input id="bnFmonths" type="number" inputmode="numeric" min="1" max="60"></div>' +
+      '<div><label for="bnFpayout">' + esc(t('bn.f.payout')) + '</label><input id="bnFpayout" type="month"></div></div></div>' +
+      '<label for="bnFnotes">' + esc(t('bn.f.notes')) + '</label><input id="bnFnotes" type="text" maxlength="200">' +
+      '<label class="chk"><input type="checkbox" id="bnFshared"> ' + esc(t('bn.f.shared')) + '</label>' +
+      (edit ? '<label class="chk"><input type="checkbox" id="bnFactive"> ' + esc(t('bn.f.active')) + '</label>' : '') +
+      '<p id="bnFmsg" class="err"></p><button class="primary" type="button" data-bnsave>' + esc(t('bn.save')) + '</button> <button class="small" type="button" data-bncancel>' + esc(t('bn.cancel')) + '</button></div>';
+  }
+  function bnFillForm() {
+    var f = bnForm, b = f.bill || {}, set = function (id, v) { var e = $(id); if (e) e.value = v; };
+    set('bnFkind', b.kind || 'bill'); set('bnFname', b.name || ''); set('bnFamount', b.amount || ''); set('bnFday', b.dueDay || ''); set('bnFremind', b.remind === undefined ? 3 : b.remind);
+    set('bnFstart', b.start || ''); set('bnFmonths', b.months || ''); set('bnFpayout', b.payout || ''); set('bnFnotes', b.notes || '');
+    $('bnFshared').checked = f.mode === 'edit' ? !!b.shared : !(bnData && bnData.defaultShared === false);
+    if ($('bnFactive')) $('bnFactive').checked = b.active !== false;
+    $('bnCom').hidden = $('bnFkind').value !== 'committee';
+  }
+  function bnUpHtml() {
+    var u = bnUp, h = '<h3 class="sec">' + esc(t('bn.up.title')) + '</h3>';
+    if (!u) return '';
+    if (!u.items.length) return h + '<p class="hint">' + esc(t('bn.up.none')) + '</p>';
+    return h + u.items.map(function (x) {
+      var w = bnWhen(x.daysToDue, '');
+      return '<div class="qrow"><div><b>' + esc(x.name) + '</b> &middot; ' + esc(money(x.amount)) + '</div><div class="meta">' + esc(x.due) + ' &middot; ' + esc(w.text) + ' &middot; ' + esc(t(x.type === 'recurring' ? 'bn.up.recurring' : 'bn.kind.' + x.type)) + '</div></div>';
+    }).join('') + '<p class="meta">' + esc(t('bn.up.total', { amt: money(u.total) })) + '</p>';
+  }
+  function renderBills(stale) {
+    var d = bnData, tt = d.totals;
+    var h = '<h3 class="sec" style="margin-top:0">' + esc(t('bn.title')) + '</h3><p class="hint">' + esc(t('bn.intro')) + '</p>';
+    h += '<div class="kpis"><div><small>' + esc(t('bn.kpi.pay')) + '</small><b>' + esc(money(tt.unpaidAmount)) + '</b></div><div><small>' + esc(t('bn.kpi.late')) + '</small><b class="' + (tt.overdue ? 'neg' : '') + '">' + tt.overdue + '</b></div><div><small>' + esc(t('bn.kpi.soon')) + '</small><b>' + tt.dueSoon + '</b></div></div>';
+    if (bnNote) h += '<p class="' + (bnNote.bad ? 'err' : 'hint') + '" id="bnNote">' + esc(bnNote.text) + '</p>';
+    h += '<button class="primary" type="button" data-bnadd>' + esc(t('bn.add')) + '</button>';
+    if (bnForm) h += bnFormHtml();
+    h += d.bills.length ? d.bills.map(billCard).join('') : '<p class="hint">' + esc(t('bn.none')) + '</p>';
+    h += bnUpHtml();
+    $('bnBody').innerHTML = h + (stale ? t('m.last') : '');
+    if (bnForm) bnFillForm();
+  }
+  async function loadBills(fresh) {
+    var cb = fresh ? null : await Core.kvGet('bills'), cu = fresh ? null : await Core.kvGet('upcoming');
+    if (cu && cu.v === 1) bnUp = cu;
+    if (cb && cb.v === 1) { bnData = cb; renderBills(true); } else if (!bnData) { $('bnBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; }
+    if (!conn || !conn.token) return;
+    try {
+      var rs = await Promise.all([Core.api(conn, 'bills_list', {}), Core.api(conn, 'upcoming', {})]), r = rs[0], u = rs[1];
+      if (u && u.ok) { bnUp = u; await Core.kvSet('upcoming', u); }
+      if (r && r.ok) { bnData = r; await Core.kvSet('bills', r); if ($('fsPick').value === '__bills') renderBills(false); }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else if (!bnData) $('bnBody').innerHTML = '<p class="hint">' + esc(errText((r && r.error) || '')) + '</p>';
+    } catch (e) { if (!bnData) $('bnBody').innerHTML = '<p class="hint">' + esc(t('bn.offline')) + '</p>'; }
+  }
+  function bnSay(text, bad) { bnNote = { text: text, bad: !!bad }; }
+  async function bnCall(action, params, okText) {
+    if (!navigator.onLine || !conn || !conn.token) { bnSay(t('bn.err.offline'), true); renderBills(false); return false; }
+    try {
+      var r = await Core.api(conn, action, params);
+      if (r && r.ok) { bnForm = null; bnSay(okText, false); await loadBills(true); renderBills(false); return true; }
+      if (r && r.error === 'Not authorised') { needAuth(t('auth.short')); return false; }
+      bnSay(errText((r && r.error) || ''), true);
+    } catch (e) { bnSay(t('bn.err.offline'), true); }
+    renderBills(false); return false;
+  }
+  function bnSave() {
+    var f = bnForm, say = function (k) { $('bnFmsg').textContent = t(k); }, kind = $('bnFkind').value;
+    var name = String($('bnFname').value || '').trim(), amount = parseFloat(String($('bnFamount').value || '').replace(/,/g, '')), day = parseInt($('bnFday').value, 10);
+    var remind = String($('bnFremind').value).trim() === '' ? 3 : parseInt($('bnFremind').value, 10), start = $('bnFstart').value || '', months = parseInt($('bnFmonths').value, 10) || 0, payout = $('bnFpayout').value || '';
+    if (!name) { say('bn.err.name'); return; }
+    if (!(amount > 0)) { say('bn.err.amount'); return; }
+    if (!(day >= 1 && day <= 31)) { say('bn.err.day'); return; }
+    if (!(remind >= 0 && remind <= 30)) { say('bn.err.remind'); return; }
+    if (kind === 'committee' && !start) { say('bn.err.start'); return; }
+    if (kind === 'committee' && !(months >= 1 && months <= 60)) { say('bn.err.months'); return; }
+    var params = { kind: kind, name: name, amount: amount, dueDay: day, remind: remind, start: start, months: kind === 'committee' ? months : '', payout: kind === 'committee' ? payout : '', notes: $('bnFnotes').value, shared: $('bnFshared').checked };
+    if (f.mode === 'edit') { params.id = f.bill.id; params.active = $('bnFactive').checked; } else params.cid = f.cid;
+    return bnCall('bill_save', params, t('bn.saved'));
+  }
+  function bnById(id) { return bnData && bnData.bills.filter(function (b) { return b.id === id; })[0]; }
+  $('bnBody').addEventListener('click', function (ev) {
+    var q = function (sel) { return ev.target.closest(sel); }, b;
+    if (q('[data-bnadd]')) { bnForm = { mode: 'add', cid: newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) }; bnNote = null; renderBills(false); return; }
+    if (q('[data-bncancel]')) { bnForm = null; renderBills(false); return; }
+    if (q('[data-bnsave]')) { bnSave(); return; }
+    if ((b = q('[data-bnpay]'))) { var bill = bnById(b.getAttribute('data-bnpay')); if (bill) bnCall('bill_pay', { id: bill.id, date: todayStr() }, t('bn.marked', { month: bill.nextMonth })); return; }
+    if ((b = q('[data-bnunpay]'))) { if (confirm(t('bn.confirm.pay'))) bnCall('bill_unpay', { id: b.getAttribute('data-bnunpay') }, t('bn.saved')); return; }
+    if ((b = q('[data-bnedit]'))) { bnForm = { mode: 'edit', bill: bnById(b.getAttribute('data-bnedit')) }; bnNote = null; renderBills(false); return; }
+    if ((b = q('[data-bndel]'))) { if (confirm(t('bn.confirm.del'))) bnCall('bill_delete', { id: b.getAttribute('data-bndel') }, t('bn.deleted')); return; }
+    if (q('button, input, select, label, a, .lnform')) return;
+    if ((b = q('[data-bn]'))) { bnOpen = bnOpen === b.getAttribute('data-bn') ? '' : b.getAttribute('data-bn'); renderBills(false); }
+  });
+  $('bnBody').addEventListener('change', function (ev) { if (ev.target.id === 'bnFkind') $('bnCom').hidden = ev.target.value !== 'committee'; });
+
+  // ---------- Past reflections ----------
+  function renderPastReflections(d, stale) {
+    var box = $('refPastBody');
+    if (!d.items.length) { box.innerHTML = '<p class="hint">' + esc(t('rp.none')) + '</p>'; return; }
+    box.innerHTML = d.items.map(function (x) {
+      var k = x.kind === 'Weekly' ? 'w' : 'm';
+      return '<div class="fundcard"><div class="fchead"><b>' + esc(I18N.label(x.label)) + '</b><span class="meta">' + esc(x.date) + '</span></div>' +
+        [x.q1, x.q2, x.q3].map(function (a, i) { return a ? '<div class="meta"><b>' + esc(t('ref.q.' + k + (i + 1))) + '</b><br>' + esc(a) + '</div>' : ''; }).join('') +
+        (x.numbers ? '<div class="meta">' + esc(x.numbers) + '</div>' : '') + '</div>';
+    }).join('') + (stale ? t('m.last') : '');
+  }
+  async function loadPastReflections() {
+    var box = $('refPastBody'), cached = await Core.kvGet('reflections');
+    if (cached && cached.v === 1) renderPastReflections(cached, true); else box.textContent = t('sum.loading');
+    if (!conn || !conn.token || !navigator.onLine) { if (!cached) box.textContent = t('rp.offline'); return; }
+    try {
+      var r = await Core.api(conn, 'reflections_list', {});
+      if (r && r.ok) { await Core.kvSet('reflections', r); renderPastReflections(r, false); }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else if (!cached) box.textContent = errText((r && r.error) || '');
+    } catch (e) { if (!cached) box.textContent = t('rp.offline'); }
+  }
+  $('refPast').addEventListener('toggle', function () { if ($('refPast').open) loadPastReflections(); });
+
+  // ---------- "A new version is ready" notice (never reloads by itself, so an entry is never interrupted) ----------
+  function showUpdate() { $('updText').textContent = t('upd.text'); $('updBtn').textContent = t('upd.btn'); $('updBanner').hidden = false; }
+  $('updBtn').addEventListener('click', function () { location.reload(); });
+
   // ---------- Export: print / PDF, CSV and share (Exporter, in export.js) ----------
   var expData = {};   // the data of the report on screen, so it can be exported
   function canShareFiles() {
@@ -2020,7 +2199,7 @@
     var n = queue.length;
     if (!confirm(n ? t('reset.confirm.n', { n: n }) : t('reset.confirm'))) return;
     ['conn', 'cfg', 'pin', 'bio', 'prefs', 'favs', 'recent', 'fundNoteDay'].forEach(function (k) { Core.kvDel(k); });
-    (await Core.kvKeys()).forEach(function (k) { if (/^(summary|month|fund|funds|year|household|trends|range|drill):/.test(String(k)) || k === 'loans') Core.kvDel(k); });
+    (await Core.kvKeys()).forEach(function (k) { if (/^(summary|month|fund|funds|year|household|trends|range|drill):/.test(String(k)) || k === 'loans' || k === 'bills' || k === 'upcoming' || k === 'reflections') Core.kvDel(k); });
     await Core.qClear();
     conn = null; cfg = null; pinRec = null; bioRec = null; queue = []; favs = []; prefs = {}; recent = []; fundNoteDay = ''; forceActivate = false; forgot = false; formReady = false;
     say('', ''); route();
@@ -2076,5 +2255,9 @@
   }
 
   boot();
-  if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
+  if ('serviceWorker' in navigator) {
+    var hadWorker = !!navigator.serviceWorker.controller;   // true when this page was already run by a worker, so a change later means a newer version arrived
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadWorker) showUpdate(); hadWorker = true; });
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
 })();

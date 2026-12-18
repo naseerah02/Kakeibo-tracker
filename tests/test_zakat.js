@@ -126,4 +126,13 @@ ok(sheets.Audit.grid.some(x=>x[2]==='Zakat calculator saved')&&sheets.Audit.grid
 // no Zakat fund at all
 sheets.Settings.grid[1][12]='Savings 1'; sheets.Settings.grid[1][11]='Cushion'; sheets.Settings.grid[2][12]='Wedding 💍'; sheets.Settings.grid[2][11]='Wedding';
 ok(post('zakat_get').zakatFund===''&&post('zakat_get').paidFromFund===0&&post('zakat_apply_target',{date:'2026-08-20'}).error==='No Zakat fund','without a Zakat fund the helper still works; there is just nothing to pay from or to set a target on');
+// ---- Zakat from loans: your own open loans only
+{ const who=post('zakat_get'); const person=sheets.Devices.grid.find(r=>r[6]==='Active')[1];
+  ok(who.loans&&who.loans.owedToYou===0&&who.loans.youOwe===0&&who.loans.count===0,'with no loans, the Zakat reply shows nothing owed either way');
+  const l1=post('loan_save',{direction:'lent',person:'Hamza',amount:50000}).loan, l2=post('loan_save',{direction:'borrowed',person:'Bilal',amount:20000}).loan;
+  post('loan_repay',{id:l1.id,amount:10000});
+  let z=post('zakat_get'); ok(z.loans.owedToYou===40000&&z.loans.youOwe===20000&&z.loans.count===2,'the Zakat reply carries what is still owed to you (50,000 less 10,000 repaid) and what you owe');
+  post('loan_repay',{id:l2.id,amount:20000}); z=post('zakat_get'); ok(z.loans.youOwe===0&&z.loans.count===1,'a settled loan drops out');
+  sheets.Loans.grid.push(['zz1','Lent','Other person',99999,'2026-06-01','','','Yes','Somebody else','2026-06-01','']);
+  ok(post('zakat_get').loans.owedToYou===40000,'a loan that belongs to someone else (even a shared one) is not counted in your Zakat'); }
 console.log('\n'+results.filter(Boolean).length+'/'+results.length+' checks passed');
