@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#085041">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <title>Expense Tracker</title>
 <style>
   :root {
-    --bg: #eef2f7; --card: #ffffff; --text: #0f172a; --muted: #64748b;
-    --line: #cbd5e1; --field: #f8fafc; --accent: #2563eb; --ok: #15803d; --err: #b91c1c;
-    --warn: #b45309; --banner: #eef4ff; --bannerline: #c7d8f8;
+    --bg: #eef5f3; --card: #ffffff; --text: #0f1f1b; --muted: #5b6f69;
+    --line: #d4e2de; --field: #f5faf8; --accent: #0f6e56; --ok: #15803d; --err: #b91c1c;
+    --warn: #b45309; --banner: #e1f5ee; --bannerline: #9fe1cb; --hero: #085041; --tint: #e1f5ee; --onhero: #9fe1cb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0b1220; --card: #141c2e; --text: #e8edf6; --muted: #94a3b8;
-      --line: #2b3650; --field: #0f1626; --accent: #3b82f6; --ok: #4ade80; --err: #f87171;
-      --warn: #fbbf24; --banner: #16233f; --bannerline: #2b3f6b;
+      --bg: #0a1512; --card: #12201c; --text: #e6f2ee; --muted: #93aaa3;
+      --line: #27403a; --field: #0d1a16; --accent: #1d9e75; --ok: #4ade80; --err: #f87171;
+      --warn: #fbbf24; --banner: #0f2a23; --bannerline: #1f4a3d; --hero: #04342c; --tint: #0f2a23; --onhero: #5dcaa5;
     }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -151,12 +151,43 @@
   details.expe { margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
   details.expe summary { cursor: pointer; font-weight: 600; }
   .fchead { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
+
+  /* ---- step 1 look: teal theme, hero header, floating bottom bar ---- */
+  body { padding: 0; }
+  main.card { max-width: 440px; min-height: 100vh; border-radius: 0; box-shadow: none; padding: 0 0 96px; }
+  main.card > section, main.card > p.foot { padding-left: 18px; padding-right: 18px; }
+  .hero { background: var(--hero); color: #fff; padding: 18px 18px 16px; border-radius: 0 0 24px 24px; margin-bottom: 14px; }
+  .hero h1 { color: #fff; }
+  .hero .chip { color: #fff; border-color: rgba(255,255,255,.4); background: rgba(255,255,255,.12); }
+  .hero .chip.off { color: #fac775; }
+  .hero .who { margin: 4px 0 0; color: var(--onhero); }
+  .tabs { position: fixed; left: 12px; right: 12px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 416px; margin: 0 auto; padding: 6px; gap: 2px; background: var(--hero); border-radius: 28px; z-index: 20; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 11px; font-weight: 600; color: var(--onhero); background: transparent; border: 0; border-radius: 22px; }
+  .tab svg, .mi svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tab.on { color: var(--hero); background: var(--tint); }
+  .tab[data-tab="reflect"] { display: none; }
+  .in-main main.card > p.foot { display: none; }
+  #moreSheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.45); }
+  #moreSheet[hidden] { display: none; }
+  .msheet { width: 100%; max-width: 440px; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); background: var(--card); border-radius: 22px 22px 0 0; }
+  .mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .mi { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--tint); border: 0; border-radius: 14px; text-align: center; }
+  .mi svg { width: 26px; height: 26px; color: var(--accent); }
+  .mi.danger, .mi.danger svg { color: var(--err); }
+  .bigbio { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 120px; height: 120px; margin: 24px auto 8px; padding-top: 26px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--tint); border: 0; border-radius: 50%; }
+  .bigbio[hidden] { display: none; }
+  .bigbio svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #pinWrap.collapsed, #pinToggle[hidden] { display: none; }
+  #pinToggle { display: block; text-align: center; margin: 14px 0 0; padding: 10px; font-size: 15px; font-weight: 600; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { .tab.on { color: #fff; background: rgba(255,255,255,.16); } }
 </style>
 </head>
 <body>
 <main class="card">
-  <div class="top"><h1 data-i18n="app.title">Expense Tracker</h1><span id="net" class="chip">Online</span></div>
-  <p class="who" id="who"></p>
+  <div class="hero">
+    <div class="top"><h1 data-i18n="app.title">Expense Tracker</h1><span id="net" class="chip">Online</span></div>
+    <p class="who" id="who"></p>
+  </div>
 
   <!-- 1. First-time setup (only if this phone has no saved link) -->
   <section id="setup" hidden>
@@ -196,11 +227,14 @@
 
   <!-- 4. Locked -->
   <section id="lock" hidden>
-    <label for="pinIn" data-i18n="lock.enter">Enter your PIN</label>
-    <input id="pinIn" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
-    <button id="pinGo" class="primary" type="button" data-i18n="lock.go">Unlock</button>
-    <p style="text-align:center;margin:10px 0 0"><button id="bioBtn" class="small" type="button" hidden data-i18n="bio.use">Use fingerprint</button></p>
-    <p id="bioMsg" class="hint"></p>
+    <button id="bioBtn" class="bigbio" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 0114 0"/><path d="M8 15a4 4 0 018 0v2"/><path d="M12 14v6"/><path d="M3 9a10 10 0 0118 0"/></svg><span data-i18n="bio.use">Use fingerprint</span></button>
+    <p id="bioMsg" class="hint" style="text-align:center"></p>
+    <div id="pinWrap">
+      <label for="pinIn" data-i18n="lock.enter">Enter your PIN</label>
+      <input id="pinIn" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+      <button id="pinGo" class="primary" type="button" data-i18n="lock.go">Unlock</button>
+    </div>
+    <a id="pinToggle" hidden data-i18n="lock.pin">Use PIN instead</a>
     <p id="pinMsg" class="hint"></p>
     <p class="foot"><a id="forgotPin" data-i18n="lock.forgot">Forgot PIN?</a></p>
   </section>
@@ -208,11 +242,12 @@
   <!-- 5. The app -->
   <section id="main" hidden>
     <nav class="tabs">
-      <button class="tab on" type="button" data-tab="add" data-i18n="tab.add">Add</button>
-      <button class="tab" type="button" data-tab="history" data-i18n="tab.history">History</button>
-      <button class="tab" type="button" data-tab="month" data-i18n="tab.month">Reports</button>
-      <button class="tab" type="button" data-tab="funds" data-i18n="tab.funds">Funds</button>
-      <button class="tab" type="button" data-tab="reflect" data-i18n="tab.reflect">Reflect</button>
+      <button class="tab on" type="button" data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg><span data-i18n="tab.add">Add</span></button>
+      <button class="tab" type="button" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span data-i18n="tab.history">History</span></button>
+      <button class="tab" type="button" data-tab="month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg><span data-i18n="tab.month">Reports</span></button>
+      <button class="tab" type="button" data-tab="funds"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/></svg><span data-i18n="tab.funds">Funds</span></button>
+      <button class="tab" type="button" data-tab="reflect"><span data-i18n="tab.reflect">Reflect</span></button>
+      <button class="tab" type="button" data-tab="more"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span data-i18n="tab.more">More</span></button>
     </nav>
 
     <div id="tabAdd">
@@ -347,6 +382,7 @@
 
   <p class="foot"><a id="langBtn"></a><a id="installBtn" hidden data-i18n="foot.install">Install app</a><a id="bioToggle" hidden></a><a id="lockNow" hidden data-i18n="foot.lock">Lock now</a><a id="diagLink" data-i18n="foot.diag">Check connection</a><a id="resetLink" data-i18n="foot.reset">Reset this app</a></p>
 </main>
+<div id="moreSheet" hidden role="dialog" aria-modal="true"><div class="msheet"><div class="mgrid" id="moreGrid"></div><p style="text-align:center;margin:12px 0 0"><button class="small" type="button" data-moreclose data-i18n="more.close">Close</button></p></div></div>
 <div id="printArea" hidden></div>
 <div id="rcView" hidden role="dialog" aria-modal="true"><p id="rcViewMsg" class="hint" style="color:#fff"></p><img id="rcImg" alt=""><div class="bar"><button id="rcReplace" class="small" type="button" data-i18n="rc.replace">Replace</button><button id="rcRemove" class="small danger" type="button" data-i18n="rc.remove">Remove receipt</button><button id="rcClose" class="small primary" type="button" data-i18n="rc.close">Close</button></div></div>
 <script src="i18n.js"></script>

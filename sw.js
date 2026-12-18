@@ -2,7 +2,7 @@
    Bump CACHE whenever you change any app file so phones pick up the new version. */
 importScripts('core.js');
 
-const CACHE = 'expense-app-v23';
+const CACHE = 'expense-app-v24';
 const SHELL = ['./', './index.html', './core.js', './app.js', './i18n.js', './voice.js', './export.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
