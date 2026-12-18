@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.20', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.22', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -20,7 +20,7 @@
   var favs = [], prefs = {}, lang = 'en';
   var depositMode = null;   // { fund, category } while the form is recording a deposit to a fund
   var locked = true, hiddenAt = 0, forceActivate = false, forgot = false;
-  var screen = '', lastScreen = '', tab = 'add', editing = null, formReady = false;
+  var screen = '', lastScreen = '', tab = 'add', editing = null, formReady = false, pinOpen = false;
   var syncing = false, cfgMsg = '', histNote = '', installPrompt = null, resendTimer = null, fundNoteDay = '', fsFund = '';
 
   // ---------- small helpers ----------
@@ -65,8 +65,11 @@
     $('actCancel').hidden = !forgot;
     $('lockNow').hidden = !(s === 'main' && pinRec);
     $('langBtn').textContent = t('lang.other');
+    document.body.classList.toggle('in-main', s === 'main');
     renderNet(); renderBioUi();
     if (s === 'lock') {
+      if (lastScreen !== 'lock') pinOpen = false;
+      lockLayout();
       $('pinIn').value = '';
       setTimeout(function () { $('pinIn').focus(); }, 50);
       if (lastScreen !== 'lock') { $('bioMsg').textContent = ''; if (bioRec && bioOk) setTimeout(bioUnlock, 350); }   // ask for the fingerprint as soon as the lock appears
@@ -83,7 +86,7 @@
     ['add', 'history', 'month', 'funds', 'reflect'].forEach(function (x) {
       $('tab' + x.charAt(0).toUpperCase() + x.slice(1)).hidden = x !== tab;
     });
-    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.className = 'tab' + (b.getAttribute('data-tab') === tab ? ' on' : ''); });
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { var k = b.getAttribute('data-tab'); b.className = 'tab' + (k === tab || (k === 'more' && tab === 'reflect') ? ' on' : ''); });
   }
   function onTab(x) {
     if (x === 'history') { renderHistory(); loadHistory(); }
@@ -601,6 +604,13 @@
     var tg = $('bioToggle');
     tg.hidden = !(screen === 'main' && bioOk && pinRec);
     tg.textContent = bioRec ? t('bio.off') : t('bio.on');
+    lockLayout();
+  }
+  // Fingerprint first: with a fingerprint set up, the PIN box stays tucked away until it is asked for or the fingerprint fails.
+  function lockLayout() {
+    var bio = bioOk && !!bioRec;
+    $('pinWrap').classList.toggle('collapsed', bio && !pinOpen);
+    $('pinToggle').hidden = !(bio && !pinOpen);
   }
   async function enableBio() {
     try {
@@ -632,6 +642,7 @@
     } catch (e) { /* cancelled or not recognised */ }
     bioBusy = false;
     $('bioMsg').textContent = t('bio.failed');
+    pinOpen = true; lockLayout();
   }
 
   // ---------- edit and delete ----------
@@ -2198,8 +2209,44 @@
 
   // ---------- events ----------
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
-    b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
+    b.addEventListener('click', function () { var k = b.getAttribute('data-tab'); if (k === 'more') openMore(); else switchTab(k); });
   });
+  // ---------- More menu (bottom sheet) ----------
+  var MI = {
+    reflect: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',
+    loans: '<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 014-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 01-4 4H3"/>',
+    bills: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    transfer: '<path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/>',
+    zakat: '<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',
+    langBtn: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/>',
+    installBtn: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+    bioToggle: '<path d="M5 12a7 7 0 0114 0"/><path d="M8 15a4 4 0 018 0v2"/><path d="M12 14v6"/>',
+    lockNow: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+    diagLink: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    resetLink: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'
+  };
+  function moreItem(key, label, icon, danger) {
+    return '<button type="button" class="mi' + (danger ? ' danger' : '') + '" data-more="' + key + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span>' + esc(label) + '</span></button>';
+  }
+  function openMore() {
+    var h = moreItem('reflect', t('tab.reflect'), MI.reflect) + moreItem('f:__loans', t('ln.pick'), MI.loans) + moreItem('f:__bills', t('bn.pick'), MI.bills) +
+      moreItem('f:__transfer', t('xf.pick'), MI.transfer) + moreItem('f:__zakat', t('zk.pick'), MI.zakat);
+    ['langBtn', 'installBtn', 'bioToggle', 'lockNow', 'diagLink', 'resetLink'].forEach(function (id) {
+      var el = $(id); if (el && !el.hidden) h += moreItem(id, el.textContent, MI[id], id === 'resetLink');
+    });
+    $('moreGrid').innerHTML = h; $('moreSheet').hidden = false;
+  }
+  function closeMore() { $('moreSheet').hidden = true; }
+  $('moreSheet').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-more]');
+    if (!b) { if (ev.target.id === 'moreSheet' || ev.target.closest('[data-moreclose]')) closeMore(); return; }
+    var k = b.getAttribute('data-more'); closeMore();
+    if (k === 'reflect') switchTab('reflect');
+    else if (k.indexOf('f:') === 0) { fsFund = k.slice(2); switchTab('funds'); }
+    else if ($(k)) $(k).click();
+  });
+  $('pinToggle').addEventListener('click', function () { pinOpen = true; lockLayout(); $('pinIn').focus(); });
+
   $('category').addEventListener('change', function () {
     if (depositMode && $('category').value !== depositMode.category) { depositMode = null; renderEdit(); }   // choosing another category ends the deposit
     syncType();
