@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.20)
+# Kakeibo Family Expense Tracker (Android, v2.21)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -34,20 +34,21 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 21. [Moving money between funds](#moving-money-between-funds)
 22. [Evening reminder](#evening-reminder)
 23. [Personal allowances on the Dashboard](#personal-allowances-on-the-dashboard)
-24. [Export and print](#export-and-print)
-25. [Personal allowances](#personal-allowances)
-26. [Voice entry](#voice-entry)
-27. [Zakat calculator](#zakat-calculator)
-28. [Payment mode groups](#payment-mode-groups)
-29. [Check connection](#check-connection)
-30. [Offline behaviour](#offline-behaviour)
-31. [Customising](#customising)
-32. [Updating](#updating)
-33. [Troubleshooting](#troubleshooting)
-34. [Limits and known limitations](#limits-and-known-limitations)
-35. [API reference](#api-reference)
-36. [Testing checklist](#testing-checklist)
-37. [Automated tests](#automated-tests)
+24. [Faster big reports (read cache)](#faster-big-reports-read-cache)
+25. [Export and print](#export-and-print)
+26. [Personal allowances](#personal-allowances)
+27. [Voice entry](#voice-entry)
+28. [Zakat calculator](#zakat-calculator)
+29. [Payment mode groups](#payment-mode-groups)
+30. [Check connection](#check-connection)
+31. [Offline behaviour](#offline-behaviour)
+32. [Customising](#customising)
+33. [Updating](#updating)
+34. [Troubleshooting](#troubleshooting)
+35. [Limits and known limitations](#limits-and-known-limitations)
+36. [API reference](#api-reference)
+37. [Testing checklist](#testing-checklist)
+38. [Automated tests](#automated-tests)
 
 ---
 
@@ -76,7 +77,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 1140 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1156 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -194,7 +195,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.20"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.21"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -390,6 +391,12 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 2. **Deploy > Manage deployments > pencil > New version > Deploy.**
 3. Upload the **ten** app files to GitHub, replacing the old ones. The service worker cache is now `expense-app-v23`.
 4. Open the app online on each phone. **Check connection** should show script version 2.20. The Add tab now has **Paste a bank SMS** and **Attach a receipt photo**, and History has **Add receipt** / **Receipt** on each entry.
+
+### From version 2.20 to 2.21
+
+1. Paste the new `Code.gs`, save. No `setup()` is needed.
+2. **Deploy > Manage deployments > pencil > New version > Deploy.**
+3. The app files did not change, so you do not need to upload anything to GitHub. Check connection should show script version 2.21.
 
 ---
 
@@ -1011,6 +1018,14 @@ On the **Add** tab, tap **Attach a receipt photo** (the phone offers the camera 
 
 ---
 
+## Faster big reports (read cache)
+
+The heavy reports (the month and year summaries, the trends, a custom date range and the funds overview) are kept for up to **5 minutes** on the server, separately for each person. A saved entry, an edit, a delete, a fund transfer, a new fund, a payment-mode merge, the recurring run or setup clears them at once, so the numbers you see are never older than your last change made through the app. A report is not kept if it is larger than about 95 KB, and a missing or failing cache simply means the report is worked out again.
+
+**Limit:** a change typed straight into the sheet (not through the app) shows up in these reports within 5 minutes, not at once. Refresh the screen after a manual edit, or wait the 5 minutes. Sign-in tokens are never stored in the cache.
+
+---
+
 ## Export and print
 
 Every report can leave the app in three ways: **Print / Save as PDF**, **Download CSV**, and **Share CSV**. Each report ends with these buttons, and History has an **Export entries** panel for any dates.
@@ -1433,7 +1448,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.20"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.21"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1528,10 +1543,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **1140 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1156 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the twenty-eight suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the twenty-nine suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

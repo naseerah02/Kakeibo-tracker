@@ -38,7 +38,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.20';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.21';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -220,6 +220,7 @@ function setup() {
   ensureAuxSheets_(ss);
   buildDashboard();
   SpreadsheetApp.flush();
+  bumpData_();
 }
 
 // ======================================================================
@@ -353,6 +354,7 @@ function addFund_(name, icon) {
 
   buildFundsSheet_(ss);
   buildDashboard();
+  bumpData_();
   return { ok: true, slot: slot, planColumn: colLetter_(8 + slot), category: existing || category,
     message: '"' + name + '" is now fund number ' + (slot + 1) + '.\n\n' + catNote + '\n\nNext steps:\n' +
       '1. Plan tab, column ' + colLetter_(8 + slot) + ': enter the monthly set-aside (part of the savings goal).\n' +
@@ -454,9 +456,9 @@ function routeAction_(p) {
     case 'recent': return recentEntries_(auth);
     case 'household': return householdHistory_(p, auth);
     case 'export_entries': return exportEntries_(p, auth);
-    case 'range_report': return rangeReport_(p, auth);
+    case 'range_report': return cachedRead_('range_report', p, auth, function () { return rangeReport_(p, auth); });
     case 'category_entries': return categoryEntries_(p, auth);
-    case 'trends': return trendsReport_(p, auth);
+    case 'trends': return cachedRead_('trends', p, auth, function () { return trendsReport_(p, auth); });
     case 'loans_list': return loansList_(auth);
     case 'loan_save': return loanSave_(p, auth);
     case 'loan_repay': return loanRepay_(p, auth);
@@ -477,16 +479,16 @@ function routeAction_(p) {
     case 'receipt_upload': return receiptUpload_(p, auth);
     case 'receipt_get': return receiptGet_(p, auth);
     case 'receipt_delete': return receiptDelete_(p, auth);
-    case 'summary': return summaryFor_(p);
+    case 'summary': return cachedRead_('summary', p, auth, function () { return summaryFor_(p); });
     case 'fund_statement': return fundStatement_(p);
-    case 'funds_overview': return fundsOverview_();
+    case 'funds_overview': return cachedRead_('funds_overview', p, auth, function () { return fundsOverview_(); });
     case 'health': return healthCheck_();
     case 'zakat_get': return zakatGet_(auth);
     case 'zakat_save': return zakatSave_(p, auth);
     case 'zakat_paid': return zakatPaidFor_(p);
     case 'zakat_snapshot': return zakatSnapshot_(auth);
     case 'zakat_apply_target': return zakatApplyTarget_(p, auth);
-    case 'year_report': return yearReport_(p);
+    case 'year_report': return cachedRead_('year_report', p, auth, function () { return yearReport_(p); });
     case 'reflect': return saveReflection_(p, auth);
     default: return { ok: false, error: 'Unknown action' };
   }
@@ -691,6 +693,7 @@ function addExpense_(f, cfg) {
   const month = Utilities.formatDate(date, tz, 'MMMM');
   sheet.appendRow([date, month, f.time, f.category, f.amount, f.payment, f.remarks, f.device, f.person, f.id, f.type, f.deposit ? 'Deposit' : '']);
   SpreadsheetApp.flush();
+  bumpData_();
   return { ok: true, message: 'Saved ' + f.amount + ' in ' + f.category, type: f.type, fixed: flags.fixed, saving: flags.saving, deposit: !!f.deposit,
            fund: getFundInfo_(f.category, f.dateStr), budget: safeBudget_(f.dateStr) };
 }
@@ -728,6 +731,7 @@ function updateEntry_(p, auth) {
     sh.getRange(row, 1, 1, 7).setValues([[date, Utilities.formatDate(date, tz, 'MMMM'), f.time, f.category, f.amount, f.payment, f.remarks]]);
     sh.getRange(row, 11).setValue(f.type);
     SpreadsheetApp.flush();
+    bumpData_();
     audit_(auth.person, 'Entry updated', describeRow_(old) + '  ->  ' + f.dateStr + ' ' + f.category + ' ' + f.amount + ' ' + f.type);
     return { ok: true, fixed: cfg.fixed.indexOf(f.category) !== -1, saving: f.type === 'Savings',
              fund: getFundInfo_(f.category, f.dateStr), budget: safeBudget_(f.dateStr) };
@@ -743,6 +747,7 @@ function deleteEntry_(p, auth) {
     receiptRemove_(String(p.id).trim());   // the photo goes to the Drive bin with its entry
     found.sheet.deleteRow(found.row);
     SpreadsheetApp.flush();
+    bumpData_();
     return { ok: true, budget: safeBudget_(dateStr) };
   });
 }
@@ -1746,6 +1751,7 @@ function loadPaymentGroups_() {
   st.getRange(2, 10, rows.length, 1).setNotes(notes);
   const groups = {};
   rows.forEach(function (r) { groups[r[1]] = true; });
+  bumpData_();
   return { modes: DEFAULT_PAYMENT_GROUPS.length, groups: Object.keys(groups).length, older: older.length, olderNames: older };
 }
 
@@ -1790,6 +1796,7 @@ function mergePaymentMode_(oldName, newName) {
   while (keep.length < 39) { keep.push(['', '']); keepNotes.push(['']); }
   st.getRange(2, 10, 39, 2).setValues(keep);
   st.getRange(2, 10, 39, 1).setNotes(keepNotes);
+  bumpData_();
   return { expenses: ne, recurring: nr, removed: removed, into: target };
 }
 
@@ -2147,6 +2154,7 @@ function fundTransfer_(p, auth) {
     const inn = [date, month, time, to.category, amount, pay, ('Transfer from ' + from.name + (note ? ' - ' + note : '')).slice(0, 200), device, auth.person, cid + '-i', 'Savings', 'Deposit'];
     sheet.getRange(last + 1, 1, 2, 12).setValues([out, inn]);
     SpreadsheetApp.flush();
+    bumpData_();
     audit_(auth.person, 'fund transfer', from.name + ' -> ' + to.name + ' ' + amount);
     return fundTransfersReply_(cfg, auth, from, to);
   });
@@ -2174,6 +2182,7 @@ function fundTransferUndo_(p, auth) {
     }
     [o, i].filter(function (x) { return x >= 0; }).sort(function (a, b) { return b - a; }).forEach(function (k) { sheet.deleteRow(k + 2); });
     SpreadsheetApp.flush();
+    bumpData_();
     audit_(auth.person, 'fund transfer undone', describeRow_(first));
     return fundTransfersReply_(cfg, auth, null, null);
   });
@@ -2901,6 +2910,39 @@ function withLock_(fn) {
   } finally {
     try { lock.releaseLock(); } catch (x) { /* not held */ }
   }
+}
+
+// ======================================================================
+// Read cache for the heavy reports
+// ======================================================================
+
+const READ_CACHE_SECONDS = 300, READ_CACHE_MAX_CHARS = 95000;   // CacheService keeps up to 100 KB a value
+
+/** Every write that changes entries or fund setup calls this. A cached report is then never older than the last change made through the script. */
+function bumpData_() {
+  try { PropertiesService.getScriptProperties().setProperty('DATA_VER', Date.now() + '-' + Math.random().toFixed(8)); } catch (e) { /* the cache then expires on its own */ }
+}
+
+/** Runs fn, or returns the same report from the cache when nothing has changed, it is the same day, and it is the same person asking.
+ *  A cache that is missing or fails is skipped: the report is then just computed as before. */
+function cachedRead_(name, p, auth, fn) {
+  let cache, key;
+  try {
+    cache = CacheService.getScriptCache();
+    const q = Object.assign({}, p);
+    delete q.token; delete q.action; delete q.__auth;   // the key must not hold the sign-in token
+    const ver = PropertiesService.getScriptProperties().getProperty('DATA_VER') || '0';
+    const raw = [name, ver, today_(), auth.person, JSON.stringify(q)].join('|');
+    key = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw));
+    const hit = cache.get(key);
+    if (hit) return JSON.parse(hit);
+  } catch (e) { return fn(); }
+  const res = fn();
+  try {
+    const text = JSON.stringify(res);
+    if (res && res.ok && text.length <= READ_CACHE_MAX_CHARS) cache.put(key, text, READ_CACHE_SECONDS);
+  } catch (e) { /* not kept; the next read computes it */ }
+  return res;
 }
 
 /** Time zone of the spreadsheet. All dates are read and written in this zone so days never shift. */
