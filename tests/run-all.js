@@ -36,6 +36,7 @@ const suites = [
   ['test_limits_bio_urdu.js',  'App: category limits, fingerprint lock, Urdu'],
   ['test_shell_app.js',        'App: Teal shell, bottom bar, More menu, fingerprint-first lock'],
   ['test_add_app.js',          'App: Add screen (amount first, More details fold) and sign-in screens'],
+  ['test_reports_app.js',      'App: Reports chips and donut, Funds chips and cards, History compact rows'],
 ];
 let passed = 0, total = 0, bad = 0;
 console.log('Expense tracker tests\n');

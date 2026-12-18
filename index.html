@@ -208,6 +208,28 @@
   .otpb i.on { border-color: var(--accent); background: var(--tint); }
   .otpw #otpCode { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; letter-spacing: 0; }
   #pin1, #pin2, #pinIn { background: var(--tint); border: 0; border-radius: 14px; padding: 14px; }
+
+  /* ---- step 3: Reports, Funds, History ---- */
+  .chips2 { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+  .chips2::-webkit-scrollbar { display: none; }
+  .chips2 button { flex: none; padding: 8px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 999px; }
+  .chips2 button.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .kpis > div { background: var(--tint); border: 0; border-radius: 14px; padding: 10px 4px; }
+  .kpis b { font-size: 15px; }
+  .fundcard { margin: 10px 0; padding: 14px; background: var(--tint); border: 0; border-radius: 16px; }
+  .donutw { display: flex; align-items: center; gap: 14px; margin: 6px 0; }
+  .donutw svg { flex: none; width: 132px; height: 132px; }
+  .donutw .legend { flex-direction: column; margin: 0; gap: 6px; }
+  .donut-c1 { font-size: 11px; fill: var(--muted); } .donut-c2 { font-size: 13px; font-weight: 600; fill: var(--text); }
+  .hrow { padding: 0; }
+  .hmain { display: flex; align-items: center; gap: 10px; padding: 10px 0; cursor: pointer; }
+  .hic { flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: var(--tint); border-radius: 11px; }
+  .hmid { flex: 1; min-width: 0; }
+  .hmid b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hmid .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hamt { flex: none; font-weight: 600; }
+  .hact { padding: 0 0 10px 46px; } .hact[hidden] { display: none; }
+  [dir=rtl] .hact { padding: 0 46px 10px 0; }
 </style>
 </head>
 <body>
@@ -365,14 +387,16 @@
     </div>
 
     <div id="tabMonth" hidden>
-      <label for="monPeriod" data-i18n="mon.label">Report</label>
-      <select id="monPeriod"><option value="0" data-i18n="mon.0">This month</option><option value="1" data-i18n="mon.1">Last month</option><option value="2" data-i18n="mon.2">2 months ago</option><option value="3" data-i18n="mon.3">This year</option><option value="4" data-i18n="mon.4">Last year</option><option value="5" data-i18n="mon.5">Trends</option><option value="6" data-i18n="mon.6">Custom range</option></select>
+      <div id="monChips" class="chips2"></div>
+      <label for="monPeriod" data-i18n="mon.label" hidden>Report</label>
+      <select id="monPeriod" hidden><option value="0" data-i18n="mon.0">This month</option><option value="1" data-i18n="mon.1">Last month</option><option value="2" data-i18n="mon.2">2 months ago</option><option value="3" data-i18n="mon.3">This year</option><option value="4" data-i18n="mon.4">Last year</option><option value="5" data-i18n="mon.5">Trends</option><option value="6" data-i18n="mon.6">Custom range</option></select>
       <div id="monBody" style="margin-top:12px"><p class="hint">Loading your numbers...</p></div>
     </div>
 
     <div id="tabFunds" hidden>
-      <label for="fsPick" data-i18n="fs.pick">Fund</label>
-      <select id="fsPick"></select>
+      <div id="fsChips" class="chips2"></div>
+      <label for="fsPick" data-i18n="fs.pick" hidden>Fund</label>
+      <select id="fsPick" hidden></select>
       <div id="fsBody" style="margin-top:12px"></div>
       <div id="zkBody" class="zk" style="margin-top:12px" hidden></div>
       <div id="lnBody" style="margin-top:12px" hidden></div>
