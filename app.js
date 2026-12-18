@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.15', MIN_SCRIPT = '2.15';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.17', MIN_SCRIPT = '2.17';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -350,7 +350,8 @@
     var h = location.hash.replace('#', '');
     if (h === 'zakat' || h === 'qurbani') { tab = 'add'; pendingFund = h; }
     else if (/^fund-./.test(h)) { tab = 'add'; pendingFund = norm(h.slice(5)); }          // #fund-hajj for any fund you add
-    else if (h === 'zakat-calculator') { tab = 'funds'; fsFund = '__zakat'; pendingFund = ''; }   // (#zakat is the Pay Zakat shortcut)
+    else if (h === 'zakat-calculator') { tab = 'funds'; fsFund = '__zakat'; pendingFund = ''; }
+    else if (h === 'loans') { tab = 'funds'; fsFund = '__loans'; pendingFund = ''; }   // (#zakat is the Pay Zakat shortcut)
     else if (['add', 'history', 'month', 'funds', 'reflect'].indexOf(h) >= 0) { tab = h; pendingFund = ''; }
     else return;
     if (screen === 'main') { renderTabs(); onTab(tab); tryFund(); }
@@ -860,7 +861,8 @@
     var cats = (s.byCategory || []).slice(0, 8);
     if (cats.length) {
       h += '<h3 class="sec">' + t('m.bycat') + '</h3>';
-      cats.forEach(function (c) { h += barRow(c.category, fmt(c.amount), c.amount / cats[0].amount * 100); });
+      var mr = monthRange(n);
+      cats.forEach(function (c) { h += drillRow(c.category, mr.from, mr.to, fmt(c.amount), c.amount / cats[0].amount * 100); });
     }
     var als = d.allowances || [];
     if (als.length) {
@@ -893,6 +895,8 @@
   }
   async function loadMonth() {
     var sel = +$('monPeriod').value;
+    if (sel === 5) { await loadTrends(); return; }
+    if (sel === 6) { await loadRange(); return; }
     if (sel >= 3) { await loadYear(sel - 3); return; }   // "This year" and "Last year"
     var n = sel, date = monthDate(n), key = 'month:' + date.slice(0, 7);
     var cached = await Core.kvGet(key);
@@ -961,7 +965,7 @@
 
     h += '<h3 class="sec">' + t('m.split') + '</h3>' + splitBlock(d.byType);
     var cats = (d.categories || []).slice(0, 8);
-    if (cats.length) h += '<h3 class="sec">' + esc(t('yr.cats')) + '</h3>' + cats.map(function (c) { return barRow(c.category, fmt(c.amount) + ' (' + c.pct + '%)', c.amount / cats[0].amount * 100); }).join('');
+    if (cats.length) h += '<h3 class="sec">' + esc(t('yr.cats')) + '</h3>' + cats.map(function (c) { return drillRow(c.category, d.year + '-01-01', d.year + '-12-31', fmt(c.amount) + ' (' + c.pct + '%)', c.amount / cats[0].amount * 100); }).join('');
     if ((d.people || []).length > 1) h += '<h3 class="sec">' + esc(t('yr.people')) + '</h3>' + rankBars(d.people, 'person');
     if ((d.payGroups || []).length > 1) h += '<h3 class="sec">' + esc(t('yr.paygroup')) + '</h3>' + rankBars(d.payGroups, 'group');
     if ((d.payments || []).length > 1) h += '<h3 class="sec">' + esc(t('yr.pay')) + '</h3>' + rankBars(d.payments, 'mode');
@@ -1076,12 +1080,13 @@
   }
   async function loadFunds() {
     var list = (cfg && cfg.funds) || [];
-    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v; });
+    fill($('fsPick'), ['__all'].concat(list.map(function (f) { return f.name; }), ['__loans', '__zakat']), function (v) { return v === '__all' ? t('fo.all') : v === '__zakat' ? t('zk.pick') : v === '__loans' ? t('ln.pick') : v; });
     if (!cfg) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; return; }
     var want = fsFund || '__all';
-    if (want !== '__all' && want !== '__zakat' && !list.some(function (f) { return f.name === want; })) want = '__all';
+    if (want !== '__all' && want !== '__zakat' && want !== '__loans' && !list.some(function (f) { return f.name === want; })) want = '__all';
     $('fsPick').value = want; fsFund = want;
-    $('fsBody').hidden = want === '__zakat'; $('zkBody').hidden = want !== '__zakat';
+    $('fsBody').hidden = want === '__zakat' || want === '__loans'; $('zkBody').hidden = want !== '__zakat'; $('lnBody').hidden = want !== '__loans';
+    if (want === '__loans') { await loadLoans(); return; }   // loans and lending
     if (want === '__zakat') { await loadZakat(); return; }   // the Zakat calculator
     if (!list.length) { $('fsBody').innerHTML = '<p class="hint">' + esc(t('fs.none')) + '</p>'; return; }
     if (want === '__all') { await loadOverview(); return; }   // the first view: every fund on one screen
@@ -1510,6 +1515,260 @@
     try { recog.start(); } catch (e) { micState(false); voiceMsg(t('voice.err.other'), true); }
   }
 
+  // ---------- Insights: the entries behind a category, trends, and a custom date range ----------
+  function lastDayOf(ym) { return ym + '-' + pad(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()); }
+  function monthRange(n) { var ym = monthDate(n).slice(0, 7); return { from: ym + '-01', to: lastDayOf(ym) }; }
+  function drillRow(cat, from, to, valueText, pct) {
+    return '<div class="drillable" data-drill="' + esc(cat) + '" data-from="' + from + '" data-to="' + to + '">' + barRow(cat, valueText, pct) + '</div>';
+  }
+  var drillState = null;
+  function showDrill(d, stale, head) {
+    expData.drill = d;
+    var h = head + '<p><b>' + esc(t('dr.sum', { n: d.count, total: money(d.total) })) + '</b></p>';
+    if (d.limitedToMine) h += '<p class="hint">' + esc(t('dr.limited')) + '</p>';
+    if (d.truncated) h += '<p class="hint">' + esc(t('dr.more', { n: d.limit })) + '</p>';
+    h += d.entries.length ? d.entries.map(function (e) {
+      return '<div class="qrow"><div><b>' + esc(money(e.amount)) + '</b> &middot; ' + esc(e.mine ? t('hh.you') : e.person) + ' &middot; ' + esc(e.date) + '</div><div class="meta">' + esc(e.time) +
+             (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.deposit ? ' &middot; ' + esc(t('dep.tag')) : '') + '</div></div>';
+    }).join('') : '<p class="hint">' + esc(t('dr.none')) + '</p>';
+    $('monBody').innerHTML = h + exportBar('drill') + (stale ? t('m.last') : '');
+  }
+  async function openDrill(cat, from, to) {
+    drillState = { cat: cat, from: from, to: to };
+    var key = 'drill:' + norm(cat) + ':' + from + ':' + to, head = '<button class="small" type="button" data-drillback>' + esc(t('dr.back')) + '</button><h3 class="sec">' + esc(cat) + '</h3><p class="hint">' + esc(t('dr.sub', { from: from, to: to })) + '</p>';
+    var cached = await Core.kvGet(key);
+    if (cached && cached.v === 1) showDrill(cached, true, head); else { cached = null; $('monBody').innerHTML = head + '<p class="hint">' + esc(t('sum.loading')) + '</p>'; }
+    if (!conn || !conn.token) return;
+    try {
+      var r = await Core.api(conn, 'category_entries', { category: cat, from: from, to: to, scope: 'all' });
+      if (!drillState || drillState.cat !== cat || drillState.from !== from || drillState.to !== to) return;   // the person has gone back
+      if (r && r.ok) { await Core.kvSet(key, r); showDrill(r, false, head); }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else if (!cached) $('monBody').innerHTML = head + '<p class="hint">' + esc(errText((r && r.error) || '')) + '</p>';
+    } catch (e) { if (!cached) $('monBody').innerHTML = head + t('dr.offline'); }
+  }
+
+  // ---- trends: a column for each month, by category or by person
+  var trOpts = { by: 'category', months: 6, fixed: false };
+  function mShort(ym) { return (+ym.slice(5, 7)) + '/' + ym.slice(2, 4); }
+  function spark(values) {
+    var max = Math.max.apply(null, values.concat([1])), n = values.length;
+    var pts = values.map(function (v, i) { return ((n > 1 ? i / (n - 1) * 62 : 31) + 1).toFixed(1) + ',' + (17 - v / max * 16).toFixed(1); }).join(' ');
+    return '<svg class="spark" viewBox="0 0 64 18" width="64" height="18" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="1.6" points="' + pts + '"/></svg>';
+  }
+  function trendControls() {
+    return '<div class="seg"><button type="button" data-trby="category" class="' + (trOpts.by === 'category' ? 'on' : '') + '">' + esc(t('tr.cat')) + '</button><button type="button" data-trby="person" class="' + (trOpts.by === 'person' ? 'on' : '') + '">' + esc(t('tr.person')) + '</button></div>' +
+      '<label for="trMonths">' + esc(t('tr.months')) + '</label><select id="trMonths">' + [3, 6, 12, 24].map(function (n) { return '<option value="' + n + '"' + (n === trOpts.months ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>' +
+      '<label class="chk"><input type="checkbox" id="trFixed"' + (trOpts.fixed ? ' checked' : '') + '> ' + esc(t('tr.fixed')) + '</label>';
+  }
+  function showTrends(d, stale) {
+    expData.trends = d;
+    var h = trendControls(), from = d.months[0] + '-01', to = lastDayOf(d.months[d.months.length - 1]);
+    if (!d.rows.length) h += '<p class="hint">' + esc(t('tr.nodata')) + '</p>';
+    else {
+      h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>' + esc(t(d.by === 'person' ? 'tr.person' : 'tr.cat')) + '</th>' + d.months.map(function (m) { return '<th>' + esc(mShort(m)) + '</th>'; }).join('') + '<th></th><th>' + esc(t('tr.total')) + '</th></tr></thead><tbody>';
+      d.rows.forEach(function (r) {
+        var drill = d.by === 'category' && !r.other ? ' class="drillable" data-drill="' + esc(r.name) + '" data-from="' + from + '" data-to="' + to + '"' : '';
+        h += '<tr><td' + drill + '>' + esc(r.other ? t('tr.other') : r.name) + '</td>' + r.values.map(function (v) { return '<td>' + (v ? short(v) : '-') + '</td>'; }).join('') + '<td>' + spark(r.values) + '</td><td><b>' + short(r.total) + '</b></td></tr>';
+      });
+      h += '<tr class="tot"><td>' + esc(t('tr.total')) + '</td>' + d.totals.map(function (v) { return '<td>' + (v ? short(v) : '-') + '</td>'; }).join('') + '<td></td><td>' + short(d.grandTotal) + '</td></tr></tbody></table></div>';
+      if (d.by === 'category') h += '<p class="hint">' + esc(t('dr.tap')) + '</p>';
+    }
+    if (d.limitedToMine) h += '<p class="hint">' + esc(t('tr.limited')) + '</p>';
+    $('monBody').innerHTML = h + (d.rows.length ? exportBar('trends') : '') + (stale ? t('m.last') : '');
+  }
+  async function loadTrends() {
+    var by = trOpts.by, months = trOpts.months, fixed = trOpts.fixed, key = 'trends:' + by + ':' + months + ':' + (fixed ? 1 : 0);
+    var same = function () { return +$('monPeriod').value === 5 && trOpts.by === by && trOpts.months === months && trOpts.fixed === fixed; };
+    var cached = await Core.kvGet(key);
+    if (cached && cached.v === 1) showTrends(cached, true); else { cached = null; $('monBody').innerHTML = trendControls() + '<p class="hint">' + esc(t('sum.loading')) + '</p>'; }
+    if (!conn || !conn.token) return;
+    try {
+      var r = await Core.api(conn, 'trends', { by: by, months: months, includeFixed: fixed });
+      if (!same()) return;
+      if (r && r.ok) { await Core.kvSet(key, r); showTrends(r, false); }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else if (!cached) $('monBody').innerHTML = trendControls() + '<p class="hint">' + esc(errText((r && r.error) || '')) + '</p>';
+    } catch (e) { if (!cached) $('monBody').innerHTML = trendControls() + t('tr.offline'); }
+  }
+
+  // ---- a report for any two dates
+  var rgOpts = { from: '', to: '' };
+  function rangeDefaults() { var d0 = todayStr(); if (!rgOpts.from) rgOpts.from = d0.slice(0, 8) + '01'; if (!rgOpts.to) rgOpts.to = d0; }
+  function rangeControls() {
+    return '<div class="row2"><div><label for="rgFrom">' + esc(t('rg.from')) + '</label><input type="date" id="rgFrom" value="' + esc(rgOpts.from) + '"></div><div><label for="rgTo">' + esc(t('rg.to')) + '</label><input type="date" id="rgTo" value="' + esc(rgOpts.to) + '"></div></div>' +
+      '<div class="exportbar" style="margin:6px 0"><button class="small" type="button" data-rgp="7">' + esc(t('rg.p7')) + '</button><button class="small" type="button" data-rgp="30">' + esc(t('rg.p30')) + '</button><button class="small" type="button" data-rgp="90">' + esc(t('rg.p90')) + '</button><button class="small" type="button" data-rgp="year">' + esc(t('rg.pyear')) + '</button></div>' +
+      '<button class="primary" type="button" data-rgshow>' + esc(t('rg.show')) + '</button>';
+  }
+  function seriesSvg(sr) {
+    var pts = sr.points, n = pts.length, max = 1; pts.forEach(function (x) { max = Math.max(max, x.spent); });
+    var bw = 300 / n, h = '<svg viewBox="0 0 300 110" width="100%" role="img" aria-hidden="true">';
+    pts.forEach(function (x, i) { var bh = x.spent / max * 80; h += '<rect x="' + (i * bw + bw * 0.12).toFixed(1) + '" y="' + (90 - bh).toFixed(1) + '" width="' + (bw * 0.76).toFixed(1) + '" height="' + Math.max(bh, x.spent ? 1 : 0).toFixed(1) + '" fill="var(--accent)" rx="1"/>'; });
+    return h + '<text x="0" y="106" font-size="9" fill="var(--muted)">' + esc(pts[0].key) + '</text><text x="300" y="106" font-size="9" text-anchor="end" fill="var(--muted)">' + esc(pts[n - 1].key) + '</text></svg>';
+  }
+  function showRange(d, stale) {
+    expData.range = d;
+    var s0 = d.stats, h = rangeControls() + '<h3 class="sec">' + esc(t('ex.t.range', { from: d.from, to: d.to })) + '</h3>';
+    if (!s0.spent && !s0.fixedPaid && !s0.savingsPaid) { $('monBody').innerHTML = h + '<p class="hint">' + esc(t('rg.nodata')) + '</p>' + (stale ? t('m.last') : ''); return; }
+    var kpi = function (label, value) { return '<div><small>' + esc(label) + '</small><b>' + value + '</b></div>'; };
+    h += '<div class="kpis">' + kpi(t('rg.spent'), money(s0.spent)) + kpi(t('rg.avgday'), money(s0.avgPerDay)) + kpi(t('rg.entries'), s0.count) + '</div>';
+    var pv = d.prev.spent, pl = d.prev.from + ' / ' + d.prev.to;
+    if (pv > 0) { var pct = Math.round((s0.spent - pv) / pv * 100); h += '<p class="meta">' + esc(pct === 0 ? t('rg.vs.same', { prev: money(pv) }) : t(pct > 0 ? 'rg.vs.up' : 'rg.vs.down', { pct: Math.abs(pct), prev: money(pv) })) + '</p>'; }
+    else if (s0.spent > 0) h += '<p class="meta">' + esc(t('rg.vs.new', { prev: pl })) + '</p>';
+    h += '<p class="meta">' + esc(t('rg.other', { fixed: money(s0.fixedPaid), savings: money(s0.savingsPaid) })) + '</p>';
+    if (d.elapsed < d.days) h += '<p class="meta">' + esc(t('rg.future')) + '</p>';
+    h += '<h3 class="sec">' + esc(t('m.split')) + '</h3>' + splitBlock(d.byType);
+    if (d.categories.length) h += '<h3 class="sec">' + esc(t('rg.cats')) + '</h3>' + d.categories.slice(0, 10).map(function (c) { return drillRow(c.category, d.from, d.to, fmt(c.amount) + ' (' + c.pct + '%)', c.amount / d.categories[0].amount * 100); }).join('');
+    if (d.people.length > 1 || d.limitedToMine) h += '<h3 class="sec">' + esc(t('rg.people')) + '</h3>' + rankBars(d.people, 'person') + (d.limitedToMine ? '<p class="hint">' + esc(t('tr.limited')) + '</p>' : '');
+    if (d.payGroups.length > 1) h += '<h3 class="sec">' + esc(t('rg.groups')) + '</h3>' + rankBars(d.payGroups, 'group');
+    if (d.series.points.length > 1) h += '<h3 class="sec">' + esc(t(d.series.kind === 'daily' ? 'rg.daily' : 'rg.monthly')) + '</h3>' + seriesSvg(d.series);
+    if (d.biggest) h += '<p class="meta">' + esc(t('rg.biggest', { amt: money(d.biggest.amount), cat: d.biggest.category, date: d.biggest.date })) + '</p>';
+    $('monBody').innerHTML = h + exportBar('range') + (stale ? t('m.last') : '');
+  }
+  async function loadRange() {
+    if (!rgOpts.from && !rgOpts.to) rangeDefaults();   // the dates start as this month so far; one missing date is an error, not a default
+    var from = rgOpts.from, to = rgOpts.to, key = 'range:' + from + ':' + to, same = function () { return +$('monPeriod').value === 6 && rgOpts.from === from && rgOpts.to === to; };
+    if (!from || !to || from > to) { $('monBody').innerHTML = rangeControls() + '<p class="err">' + esc(t('ex.err.range')) + '</p>'; return; }
+    var cached = await Core.kvGet(key);
+    if (cached && cached.v === 1) showRange(cached, true); else { cached = null; $('monBody').innerHTML = rangeControls() + '<p class="hint">' + esc(t('sum.loading')) + '</p>'; }
+    if (!conn || !conn.token) return;
+    try {
+      var r = await Core.api(conn, 'range_report', { from: from, to: to });
+      if (!same()) return;
+      if (r && r.ok) { await Core.kvSet(key, r); showRange(r, false); }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else $('monBody').innerHTML = rangeControls() + '<p class="err">' + esc(errText((r && r.error) || '')) + '</p>';
+    } catch (e) { if (!cached) $('monBody').innerHTML = rangeControls() + t('rg.offline'); }
+  }
+  $('monBody').addEventListener('click', function (ev) {
+    var dr = ev.target.closest('[data-drill]');
+    if (dr) { openDrill(dr.getAttribute('data-drill'), dr.getAttribute('data-from'), dr.getAttribute('data-to')); return; }
+    if (ev.target.closest('[data-drillback]')) { drillState = null; loadMonth(); return; }
+    var by = ev.target.closest('[data-trby]');
+    if (by) { trOpts.by = by.getAttribute('data-trby'); loadTrends(); return; }
+    var pr = ev.target.closest('[data-rgp]');
+    if (pr) {
+      var d0 = todayStr(), k = pr.getAttribute('data-rgp'), dt = new Date(+d0.slice(0, 4), +d0.slice(5, 7) - 1, +d0.slice(8, 10));
+      if (k === 'year') rgOpts.from = d0.slice(0, 4) + '-01-01'; else { dt.setDate(dt.getDate() - (+k - 1)); rgOpts.from = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+      rgOpts.to = d0; loadRange(); return;
+    }
+    if (ev.target.closest('[data-rgshow]')) { rgOpts.from = $('rgFrom').value; rgOpts.to = $('rgTo').value; loadRange(); }
+  });
+  $('monBody').addEventListener('change', function (ev) {
+    if (ev.target.id === 'trMonths') { trOpts.months = +ev.target.value; loadTrends(); }
+    else if (ev.target.id === 'trFixed') { trOpts.fixed = ev.target.checked; loadTrends(); }
+  });
+
+  // ---------- Loans and lending ----------
+  var lnData = null, lnFilter = 'all', lnSettled = false, lnOpen = '', lnForm = null, lnNote = null;
+  function lnDue(l) {
+    if (l.status === 'settled') return { text: t('ln.st.settled'), cls: '' };
+    var n = l.daysToDue;
+    if (n === null || n === undefined) return { text: t('ln.nodue'), cls: '' };
+    if (n < 0) return { text: n === -1 ? t('ln.over.1') : t('ln.over', { n: -n }), cls: 'over' };
+    return { text: n === 0 ? t('ln.due.today') : n === 1 ? t('ln.due.tomorrow') : t('ln.due.in', { n: n }), cls: n <= 7 ? 'soon' : '' };
+  }
+  function loanCard(l) {
+    var open = lnOpen === l.id, due = lnDue(l), pct = l.amount ? Math.round(l.repaid / l.amount * 100) : 0;
+    var h = '<div class="fundcard" data-ln="' + esc(l.id) + '"><div class="fchead"><b>' + esc(l.person) + '</b><b class="' + (l.status === 'overdue' ? 'neg' : '') + '">' + esc(money(l.status === 'settled' ? l.amount : l.outstanding)) + '</b></div>';
+    h += '<div class="meta">' + esc(t(l.direction === 'lent' ? 'ln.dir.lent' : 'ln.dir.borrowed')) + ' ' + esc(money(l.amount)) + ' &middot; ' + esc(l.date) + (l.due ? ' &middot; ' + esc(l.due) : '') + ' <span class="lnbadge ' + due.cls + '">' + esc(due.text) + '</span></div>';
+    h += barRow(t('ln.repaid'), pct + '%', pct, l.status === 'settled' ? 'var(--ok)' : '');
+    if (open) {
+      h += '<div class="meta">' + esc(l.shared ? t('ln.shared') : t('ln.private')) + (l.mine ? '' : ' &middot; ' + esc(t('ln.owner', { name: l.owner }))) + '</div>';
+      if (l.notes) h += '<div class="meta">' + esc(l.notes) + '</div>';
+      h += '<h3 class="sec">' + esc(t('ln.pays')) + '</h3>' + (l.payments.length ? l.payments.map(function (x) {
+        return '<div class="qrow"><div><b>' + esc(money(x.amount)) + '</b> &middot; ' + esc(x.date) + '</div><div class="meta">' + esc(x.by) + (x.note ? ' &middot; ' + esc(x.note) : '') +
+               (l.mine ? ' <button class="small" type="button" data-lnpaydel="' + esc(x.id) + '">' + esc(t('ln.remove')) + '</button>' : '') + '</div></div>';
+      }).join('') : '<p class="hint">' + esc(t('ln.nopays')) + '</p>');
+      if (l.mine) h += '<div class="exportbar">' + (l.status !== 'settled' ? '<button class="primary" type="button" data-lnrepay="' + esc(l.id) + '">' + esc(t('ln.repay')) + '</button>' : '') +
+                       '<button class="small" type="button" data-lnedit="' + esc(l.id) + '">' + esc(t('ln.edit')) + '</button><button class="small" type="button" data-lndel="' + esc(l.id) + '">' + esc(t('ln.delete')) + '</button></div>';
+    }
+    return h + '</div>';
+  }
+  function lnFormHtml() {
+    var f = lnForm, isRepay = f.mode === 'repay';
+    var h = '<div class="lnform" id="lnForm"><b>' + esc(isRepay ? t('ln.repay') + ': ' + f.loan.person : f.mode === 'edit' ? t('ln.edit') + ': ' + f.loan.person : t('ln.add')) + '</b>';
+    if (isRepay) h += '<label for="lnFamount">' + esc(t('ln.f.repamount')) + '</label><input id="lnFamount" type="text" inputmode="decimal"><label for="lnFdate">' + esc(t('ln.f.date')) + '</label><input type="date" id="lnFdate"><label for="lnFnotes">' + esc(t('ln.f.repnote')) + '</label><input id="lnFnotes" type="text" maxlength="200">';
+    else h += '<label for="lnFdir">' + esc(t('ln.f.dir')) + '</label><select id="lnFdir"><option value="lent">' + esc(t('ln.f.dir.lent')) + '</option><option value="borrowed">' + esc(t('ln.f.dir.borrowed')) + '</option></select>' +
+      '<label for="lnFperson">' + esc(t('ln.f.person')) + '</label><input id="lnFperson" type="text" maxlength="60"><label for="lnFamount">' + esc(t('ln.f.amount')) + '</label><input id="lnFamount" type="text" inputmode="decimal">' +
+      '<div class="row2"><div><label for="lnFdate">' + esc(t('ln.f.date')) + '</label><input type="date" id="lnFdate"></div><div><label for="lnFdue">' + esc(t('ln.f.due')) + '</label><input type="date" id="lnFdue"></div></div>' +
+      '<label for="lnFnotes">' + esc(t('ln.f.notes')) + '</label><input id="lnFnotes" type="text" maxlength="200"><label class="chk"><input type="checkbox" id="lnFshared"> ' + esc(t('ln.f.shared')) + '</label>';
+    return h + '<p id="lnFmsg" class="err"></p><button class="primary" type="button" data-lnsave>' + esc(t('ln.save')) + '</button> <button class="small" type="button" data-lncancel>' + esc(t('ln.cancel')) + '</button></div>';
+  }
+  function lnFillForm() {
+    var f = lnForm, l = f.loan || {}, set = function (id, v) { var e = $(id); if (e) e.value = v; };
+    if (f.mode === 'repay') { set('lnFamount', l.outstanding); set('lnFdate', todayStr()); return; }
+    set('lnFdir', l.direction || 'lent'); set('lnFperson', l.person || ''); set('lnFamount', l.amount || ''); set('lnFdate', l.date || todayStr()); set('lnFdue', l.due || ''); set('lnFnotes', l.notes || '');
+    $('lnFshared').checked = f.mode === 'edit' ? !!l.shared : !(lnData && lnData.defaultShared === false);
+  }
+  function renderLoans(stale) {
+    var d = lnData, tt = d.totals; expData.loans = d;
+    var h = '<h3 class="sec" style="margin-top:0">' + esc(t('ln.title')) + '</h3><p class="hint">' + esc(t('ln.intro')) + '</p>';
+    h += '<div class="kpis"><div><small>' + esc(t('ln.kpi.owed')) + '</small><b>' + esc(money(tt.owedToYou)) + '</b></div><div><small>' + esc(t('ln.kpi.owe')) + '</small><b>' + esc(money(tt.youOwe)) + '</b></div><div><small>' + esc(t('ln.kpi.over')) + '</small><b class="' + (tt.overdue ? 'neg' : '') + '">' + tt.overdue + '</b></div></div>';
+    h += '<div class="seg">' + ['all', 'lent', 'borrowed'].map(function (k) { return '<button type="button" data-lnf="' + k + '" class="' + (lnFilter === k ? 'on' : '') + '">' + esc(t('ln.f.' + k)) + '</button>'; }).join('') + '</div>';
+    h += '<label class="chk"><input type="checkbox" data-lnsettled' + (lnSettled ? ' checked' : '') + '> ' + esc(t('ln.settled')) + '</label>';
+    if (lnNote) h += '<p class="' + (lnNote.bad ? 'err' : 'hint') + '" id="lnNote">' + esc(lnNote.text) + '</p>';
+    h += '<button class="primary" type="button" data-lnadd>' + esc(t('ln.add')) + '</button>';
+    if (lnForm) h += lnFormHtml();
+    var list = d.loans.filter(function (l) { return (lnFilter === 'all' || l.direction === lnFilter) && (lnSettled || l.status !== 'settled'); });
+    h += list.length ? list.map(loanCard).join('') : '<p class="hint">' + esc(t(d.loans.length ? 'ln.nonefilter' : 'ln.none')) + '</p>';
+    $('lnBody').innerHTML = h + (d.loans.length ? exportBar('loans') : '') + (stale ? t('m.last') : '');
+    if (lnForm) lnFillForm();
+  }
+  async function loadLoans(fresh) {
+    var cached = fresh ? null : await Core.kvGet('loans');
+    if (cached && cached.v === 1) { lnData = cached; renderLoans(true); } else if (!lnData) { $('lnBody').innerHTML = '<p class="hint">' + esc(t('sum.loading')) + '</p>'; }
+    if (!conn || !conn.token) return;
+    try {
+      var r = await Core.api(conn, 'loans_list', {});
+      if (r && r.ok) { lnData = r; await Core.kvSet('loans', r); if ($('fsPick').value === '__loans') renderLoans(false); }
+      else if (r && r.error === 'Not authorised') needAuth(t('auth.short'));
+      else if (!lnData) $('lnBody').innerHTML = '<p class="hint">' + esc(errText((r && r.error) || '')) + '</p>';
+    } catch (e) { if (!lnData) $('lnBody').innerHTML = t('ln.offline'); }
+  }
+  function lnSay(text, bad) { lnNote = { text: text, bad: !!bad }; }
+  async function lnCall(action, params, okText) {
+    if (!navigator.onLine || !conn || !conn.token) { lnSay(t('ln.err.offline'), true); renderLoans(false); return false; }
+    try {
+      var r = await Core.api(conn, action, params);
+      if (r && r.ok) { lnForm = null; lnSay(okText, false); await loadLoans(true); renderLoans(false); return true; }
+      if (r && r.error === 'Not authorised') { needAuth(t('auth.short')); return false; }
+      lnSay(errText((r && r.error) || ''), true);
+    } catch (e) { lnSay(t('ln.err.offline'), true); }
+    renderLoans(false); return false;
+  }
+  function lnSave() {
+    var f = lnForm, num = function (id) { return parseFloat(String($(id).value || '').replace(/,/g, '')); }, say = function (k, p) { $('lnFmsg').textContent = t(k, p); };
+    var amount = num('lnFamount');
+    if (f.mode === 'repay') {
+      if (!(amount > 0)) { say('ln.err.amount'); return; }
+      if (amount > f.loan.outstanding + 0.005) { say('ln.err.over', { amt: money(f.loan.outstanding) }); return; }
+      return lnCall('loan_repay', { id: f.loan.id, amount: amount, date: $('lnFdate').value || todayStr(), note: $('lnFnotes').value }, t('ln.saved'));
+    }
+    var person = String($('lnFperson').value || '').trim(), date = $('lnFdate').value || todayStr(), due = $('lnFdue').value || '';
+    if (!person) { say('ln.err.person'); return; }
+    if (!(amount > 0)) { say('ln.err.amount'); return; }
+    if (due && due < date) { say('ln.err.due'); return; }
+    var params = { direction: $('lnFdir').value, person: person, amount: amount, date: date, due: due, notes: $('lnFnotes').value, shared: $('lnFshared').checked };
+    if (f.mode === 'edit') params.id = f.loan.id;
+    return lnCall('loan_save', params, t('ln.saved'));
+  }
+  function lnById(id) { return lnData && lnData.loans.filter(function (l) { return l.id === id; })[0]; }
+  $('lnBody').addEventListener('click', function (ev) {
+    var q = function (sel) { return ev.target.closest(sel); }, b;
+    if ((b = q('[data-lnf]'))) { lnFilter = b.getAttribute('data-lnf'); renderLoans(false); return; }
+    if (q('[data-lnadd]')) { lnForm = { mode: 'add' }; lnNote = null; renderLoans(false); return; }
+    if (q('[data-lncancel]')) { lnForm = null; renderLoans(false); return; }
+    if (q('[data-lnsave]')) { lnSave(); return; }
+    if ((b = q('[data-lnrepay]'))) { lnForm = { mode: 'repay', loan: lnById(b.getAttribute('data-lnrepay')) }; lnNote = null; renderLoans(false); return; }
+    if ((b = q('[data-lnedit]'))) { lnForm = { mode: 'edit', loan: lnById(b.getAttribute('data-lnedit')) }; lnNote = null; renderLoans(false); return; }
+    if ((b = q('[data-lndel]'))) { if (confirm(t('ln.confirm.del'))) lnCall('loan_delete', { id: b.getAttribute('data-lndel') }, t('ln.deleted')); return; }
+    if ((b = q('[data-lnpaydel]'))) { if (confirm(t('ln.confirm.pay'))) lnCall('loan_payment_delete', { id: b.getAttribute('data-lnpaydel') }, t('ln.saved')); return; }
+    if (q('button, input, select, label, a, .lnform, [data-expact], .exportbar')) return;
+    if ((b = q('[data-ln]'))) { lnOpen = lnOpen === b.getAttribute('data-ln') ? '' : b.getAttribute('data-ln'); renderLoans(false); }
+  });
+  $('lnBody').addEventListener('change', function (ev) { if (ev.target.hasAttribute('data-lnsettled')) { lnSettled = ev.target.checked; renderLoans(false); } });
+
   // ---------- Export: print / PDF, CSV and share (Exporter, in export.js) ----------
   var expData = {};   // the data of the report on screen, so it can be exported
   function canShareFiles() {
@@ -1532,6 +1791,10 @@
     if (kind === 'year' && (d = expData.year)) return { model: M.year(d, H), name: Exporter.filename(['year-report', d.year], 'csv') };
     if (kind === 'fund' && (d = expData.fund)) return { model: M.fund(d, H), name: Exporter.filename(['fund', d.fund && d.fund.name, todayStr()], 'csv') };
     if (kind === 'overview' && (d = expData.overview)) return { model: M.overview(d, H), name: Exporter.filename(['funds-overview', todayStr()], 'csv') };
+    if (kind === 'loans' && (d = expData.loans)) return { model: M.loans(d, H), name: Exporter.filename(['loans', todayStr()], 'csv') };
+    if (kind === 'trends' && (d = expData.trends)) return { model: M.trends(d, H), name: Exporter.filename(['trends', d.by, d.months.length + 'm', todayStr()], 'csv') };
+    if (kind === 'range' && (d = expData.range)) return { model: M.range(d, H), name: Exporter.filename(['report', d.from, 'to', d.to], 'csv') };
+    if (kind === 'drill' && (d = expData.drill)) return { model: M.entries(d.entries, H, { from: d.from, to: d.to, scope: d.scope, category: d.category }), name: Exporter.filename(['entries', d.category, d.from, 'to', d.to], 'csv') };
     if (kind === 'zakat' && zk) return { model: M.zakat(zk, zkCalc(zk), H), name: Exporter.filename(['zakat', todayStr()], 'csv') };
     return null;
   }
@@ -1757,7 +2020,7 @@
     var n = queue.length;
     if (!confirm(n ? t('reset.confirm.n', { n: n }) : t('reset.confirm'))) return;
     ['conn', 'cfg', 'pin', 'bio', 'prefs', 'favs', 'recent', 'fundNoteDay'].forEach(function (k) { Core.kvDel(k); });
-    (await Core.kvKeys()).forEach(function (k) { if (/^(summary|month|fund|funds|year|household):/.test(String(k))) Core.kvDel(k); });
+    (await Core.kvKeys()).forEach(function (k) { if (/^(summary|month|fund|funds|year|household|trends|range|drill):/.test(String(k)) || k === 'loans') Core.kvDel(k); });
     await Core.qClear();
     conn = null; cfg = null; pinRec = null; bioRec = null; queue = []; favs = []; prefs = {}; recent = []; fundNoteDay = ''; forceActivate = false; forgot = false; formReady = false;
     say('', ''); route();

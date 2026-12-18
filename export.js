@@ -185,11 +185,52 @@
     var spend = 0, all = 0;
     (list || []).forEach(function (e) { all += e.amount; if (e.type !== 'Savings') spend += e.amount; });
     var rows = (list || []).map(function (e) { return [e.date, e.time, e.person, e.category, H.typeLabel ? H.typeLabel(e.type) : e.type, e.amount, e.payment, e.remarks, e.deposit ? T(H, 'ex.yes') : '']; });
-    return { title: T(H, 'ex.t.entries', { from: range.from, to: range.to }), meta: meta(H, [[T(H, 'ex.whose'), range.scope === 'all' ? T(H, 'ex.e.all') : T(H, 'ex.e.mine')]]),
+    var cat = range.category ? [[T(H, 'ex.h.category'), range.category]] : [];
+    return { title: range.category ? T(H, 'ex.t.drill', { category: range.category, from: range.from, to: range.to }) : T(H, 'ex.t.entries', { from: range.from, to: range.to }),
+      meta: meta(H, cat.concat([[T(H, 'ex.whose'), range.scope === 'all' ? T(H, 'ex.e.all') : T(H, 'ex.e.mine')]])),
       sections: [{ title: T(H, 'ex.s.entries'), cols: [col(H, 'date'), col(H, 'time'), col(H, 'person'), col(H, 'category'), col(H, 'type'), col(H, 'amount', 'money'), col(H, 'payment'), col(H, 'remarks'), col(H, 'deposit')], rows: rows },
                  { title: T(H, 'ex.s.entrytotals'), cols: [col(H, 'item'), col(H, 'amount', 'money')], rows: [[T(H, 'ex.i.entries'), rows.length], [T(H, 'ex.i.totalall'), all], [T(H, 'ex.i.totalspend'), spend]] }] };
   }
 
-  root.Exporter = { csv: csv, html: html, filename: filename, csvText: csvText, esc: esc, models: { month: monthModel, year: yearModel, fund: fundModel, overview: overviewModel, zakat: zakatModel, entries: entriesModel } };
+  /** Loans: a summary, every loan visible to you, and every repayment. d = the reply of loans_list. */
+  function loansModel(d, H) {
+    var loans = d.loans || [], tt = d.totals || {}, yn = function (b) { return T(H, b ? 'ex.yes' : 'ex.no'); };
+    var sections = [{ title: T(H, 'ex.s.summary'), cols: [col(H, 'item'), col(H, 'amount', 'money')], rows: [[T(H, 'ex.i.owed'), tt.owedToYou], [T(H, 'ex.i.oweyou'), tt.youOwe], [T(H, 'ex.i.overdueloans'), tt.overdue], [T(H, 'ex.i.openloans'), tt.open], [T(H, 'ex.i.settledloans'), tt.settled]] }];
+    sections.push({ title: T(H, 'ex.s.loans'), cols: [col(H, 'direction'), col(H, 'person'), col(H, 'amount', 'money'), col(H, 'date'), col(H, 'duedate'), col(H, 'repaid', 'money'), col(H, 'outstanding', 'money'), col(H, 'status'), col(H, 'visible'), col(H, 'owner'), col(H, 'notes')],
+      rows: loans.map(function (l) { return [T(H, l.direction === 'lent' ? 'ex.ln.lent' : 'ex.ln.borrowed'), l.person, l.amount, l.date, l.due || '', l.repaid, l.outstanding, T(H, 'ex.ln.st.' + l.status), yn(l.shared), l.owner, l.notes || '']; }) });
+    var pays = [];
+    loans.forEach(function (l) { (l.payments || []).forEach(function (x) { pays.push([l.person, T(H, l.direction === 'lent' ? 'ex.ln.lent' : 'ex.ln.borrowed'), x.date, x.amount, x.note || '', x.by || '']); }); });
+    if (pays.length) sections.push({ title: T(H, 'ex.s.repayments'), cols: [col(H, 'person'), col(H, 'direction'), col(H, 'date'), col(H, 'amount', 'money'), col(H, 'notes'), col(H, 'savedby')], rows: pays });
+    return { title: T(H, 'ex.t.loans'), meta: meta(H), sections: sections };
+  }
+
+  /** Trends: one row for each category or person, a column for each month, and a total. d = the reply of trends. */
+  function trendsModel(d, H) {
+    var cols = [col(H, d.by === 'person' ? 'person' : 'category')].concat((d.months || []).map(function (m) { return { h: m, type: 'money' }; }), [col(H, 'total', 'money')]);
+    var rows = (d.rows || []).map(function (r) { return [r.other ? T(H, 'ex.other') : r.name].concat(r.values, [r.total]); });
+    rows.push([T(H, 'ex.h.total')].concat(d.totals || [], [d.grandTotal]));
+    return { title: T(H, 'ex.t.trends', { by: T(H, d.by === 'person' ? 'ex.by.person' : 'ex.by.category'), n: (d.months || []).length }), meta: meta(H),
+             sections: [{ title: T(H, 'ex.s.trends'), cols: cols, rows: rows, note: T(H, d.includeFixed ? 'ex.note.trendsfixed' : 'ex.note.trendsnofixed') }] };
+  }
+
+  /** A report for any two dates. d = the reply of range_report. */
+  function rangeModel(d, H) {
+    var s0 = d.stats || {}, pv = d.prev || {}, sum = [];
+    sum.push([T(H, 'ex.i.spent'), s0.spent], [T(H, 'ex.i.fixed'), s0.fixedPaid], [T(H, 'ex.i.savings'), s0.savingsPaid], [T(H, 'ex.i.entries'), s0.count], [T(H, 'ex.i.days'), d.days],
+             [T(H, 'ex.i.avgday'), s0.avgPerDay], [T(H, 'ex.i.avgentry'), s0.avgPerEntry]);
+    pushIf(sum, defined(pv.spent), [T(H, 'ex.i.prevperiod', { from: pv.from, to: pv.to }), pv.spent]);
+    pushIf(sum, d.biggest, [T(H, 'ex.i.big'), d.biggest && (d.biggest.amount + ' ' + d.biggest.category + ' ' + d.biggest.date + (d.biggest.remarks ? ' ' + d.biggest.remarks : '') + (d.biggest.person ? ' (' + d.biggest.person + ')' : ''))]);
+    var sections = [{ title: T(H, 'ex.s.summary'), cols: [col(H, 'item'), { h: T(H, 'ex.h.value'), type: 'text' }], rows: sum }];
+    if (d.byType) sections.push({ title: T(H, 'ex.s.split'), cols: [col(H, 'type'), col(H, 'amount', 'money')], rows: ['Needs', 'Wants', 'Culture', 'Extra'].filter(function (k) { return defined(d.byType[k]); }).map(function (k) { return [H.typeLabel ? H.typeLabel(k) : k, d.byType[k]]; }) });
+    if ((d.categories || []).length) sections.push({ title: T(H, 'ex.s.cats'), cols: [col(H, 'category'), col(H, 'amount', 'money'), col(H, 'share', 'pct')], rows: d.categories.map(function (c) { return [c.category, c.amount, c.pct]; }) });
+    if ((d.people || []).length) sections.push({ title: T(H, 'ex.s.people'), cols: [col(H, 'person'), col(H, 'amount', 'money')], rows: d.people.map(function (x) { return [x.person, x.amount]; }) });
+    if ((d.payGroups || []).length) sections.push({ title: T(H, 'ex.s.paygroups'), cols: [col(H, 'group'), col(H, 'amount', 'money')], rows: d.payGroups.map(function (x) { return [x.group, x.amount]; }) });
+    if ((d.payments || []).length) sections.push({ title: T(H, 'ex.s.paymodes'), cols: [col(H, 'mode'), col(H, 'amount', 'money')], rows: d.payments.map(function (x) { return [x.mode, x.amount]; }) });
+    var sr = d.series;
+    if (sr && (sr.points || []).length) sections.push({ title: T(H, sr.kind === 'daily' ? 'ex.s.days' : 'ex.s.monthly'), cols: [col(H, sr.kind === 'daily' ? 'date' : 'month'), col(H, 'spent', 'money')], rows: sr.points.map(function (x) { return [x.key, x.spent]; }) });
+    return { title: T(H, 'ex.t.range', { from: d.from, to: d.to }), meta: meta(H), sections: sections };
+  }
+
+  root.Exporter = { csv: csv, html: html, filename: filename, csvText: csvText, esc: esc, models: { loans: loansModel, trends: trendsModel, range: rangeModel, month: monthModel, year: yearModel, fund: fundModel, overview: overviewModel, zakat: zakatModel, entries: entriesModel } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Exporter;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

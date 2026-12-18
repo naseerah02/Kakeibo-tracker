@@ -34,6 +34,10 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_household_voice_app.js` | The allowance banner, preview and report, Mine / Everyone in History (paging, filter, offline, switched off, older script) and the microphone button with a pretend speech recogniser |
 | `test_export.js` | The export engine: CSV (byte order mark, quoting, plain numbers, protection against spreadsheet formulas), the print page (everything escaped), file names, and every report's model in English and Urdu |
 | `test_export_app.js` | The Print / Save as PDF, Download CSV and Share buttons on each report (with pretend print, download and share), and the History "Export entries" range with its error cases |
+| `test_loans.js` | The loans backend: adding and checking, repayments (never more than outstanding), who sees what (private loans answer "not found"), totals, sorting, deleting, and the owner-only reminders step by step |
+| `test_loans_app.js` | The Loans screen: validation, add, repay, settle, take a repayment back, edit, delete, other people's loans, overdue badges, errors, offline, export, Urdu |
+| `test_insights.js` | The backend for the custom range, the entries behind a category and trends, including the household switch |
+| `test_insights_app.js` | Tapping a category, the Trends table and its choices, the Custom range report and its presets, errors, offline, export, Urdu |
 | `test_diag.js` | The Check connection screen: each step and each failure it explains, the copyable report, Urdu |
 | `test_limits_bio_urdu.js` | Category limits, the fingerprint lock and the Urdu interface, including that every text has a translation |
 

@@ -125,6 +125,14 @@
   .seg button { flex: 1; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; }
   .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   #micBtn.live { background: var(--err); border-color: var(--err); color: #fff; }
+  .drillable { cursor: pointer; } .drillable:active { opacity: .65; } .drillable .lab::after { content: ' \203A'; color: var(--muted); }
+  .tbl { border-collapse: collapse; font-size: 12px; min-width: 100%; } .tbl th, .tbl td { padding: 5px 7px; text-align: end; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  .tbl th:first-child, .tbl td:first-child { text-align: start; position: sticky; inset-inline-start: 0; background: var(--card); max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+  .tbl tr.tot td { font-weight: 700; } .spark { vertical-align: middle; }
+  .chk { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; } .chk input { width: auto; }
+  .lnform { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  .lnbadge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+  .lnbadge.over { color: var(--err); border-color: var(--err); } .lnbadge.soon { color: var(--warn); border-color: var(--warn); }
   .exportbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
   #printArea { display: none; }
   .px { font-family: system-ui, sans-serif; color: #111; background: #fff; padding: 8px; font-size: 12px; }
@@ -273,7 +281,7 @@
 
     <div id="tabMonth" hidden>
       <label for="monPeriod" data-i18n="mon.label">Report</label>
-      <select id="monPeriod"><option value="0" data-i18n="mon.0">This month</option><option value="1" data-i18n="mon.1">Last month</option><option value="2" data-i18n="mon.2">2 months ago</option><option value="3" data-i18n="mon.3">This year</option><option value="4" data-i18n="mon.4">Last year</option></select>
+      <select id="monPeriod"><option value="0" data-i18n="mon.0">This month</option><option value="1" data-i18n="mon.1">Last month</option><option value="2" data-i18n="mon.2">2 months ago</option><option value="3" data-i18n="mon.3">This year</option><option value="4" data-i18n="mon.4">Last year</option><option value="5" data-i18n="mon.5">Trends</option><option value="6" data-i18n="mon.6">Custom range</option></select>
       <div id="monBody" style="margin-top:12px"><p class="hint">Loading your numbers...</p></div>
     </div>
 
@@ -282,6 +290,7 @@
       <select id="fsPick"></select>
       <div id="fsBody" style="margin-top:12px"></div>
       <div id="zkBody" class="zk" style="margin-top:12px" hidden></div>
+      <div id="lnBody" style="margin-top:12px" hidden></div>
     </div>
 
     <div id="tabReflect" hidden>

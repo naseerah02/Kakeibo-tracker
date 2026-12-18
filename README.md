@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.15)
+# Kakeibo Family Expense Tracker (Android, v2.17)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -26,20 +26,22 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 13. [Reflection and the summary emails](#reflection-and-the-summary-emails)
 14. [Urdu language](#urdu-language)
 15. [Backups](#backups)
-16. [Export and print](#export-and-print)
-17. [Personal allowances](#personal-allowances)
-18. [Voice entry](#voice-entry)
-19. [Zakat calculator](#zakat-calculator)
-20. [Payment mode groups](#payment-mode-groups)
-21. [Check connection](#check-connection)
-22. [Offline behaviour](#offline-behaviour)
-23. [Customising](#customising)
-24. [Updating](#updating)
-25. [Troubleshooting](#troubleshooting)
-26. [Limits and known limitations](#limits-and-known-limitations)
-27. [API reference](#api-reference)
-28. [Testing checklist](#testing-checklist)
-29. [Automated tests](#automated-tests)
+16. [Reports: trends, a custom range, and the entries behind a category](#reports-trends-a-custom-range-and-the-entries-behind-a-category)
+17. [Loans and lending](#loans-and-lending)
+18. [Export and print](#export-and-print)
+19. [Personal allowances](#personal-allowances)
+20. [Voice entry](#voice-entry)
+21. [Zakat calculator](#zakat-calculator)
+22. [Payment mode groups](#payment-mode-groups)
+23. [Check connection](#check-connection)
+24. [Offline behaviour](#offline-behaviour)
+25. [Customising](#customising)
+26. [Updating](#updating)
+27. [Troubleshooting](#troubleshooting)
+28. [Limits and known limitations](#limits-and-known-limitations)
+29. [API reference](#api-reference)
+30. [Testing checklist](#testing-checklist)
+31. [Automated tests](#automated-tests)
 
 ---
 
@@ -62,8 +64,10 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Household history** | History has **Mine** and **Everyone**: everyone's latest entries, read-only, grouped by day, with a filter for each person. Can be switched off in the sheet. |
 | **Personal allowances** | A monthly allowance (pocket money) for each person you choose, with a banner, a preview and a report. |
 | **Voice entry** | A microphone button on the form: say "450 groceries easypaisa" and it fills the amount, category and payment mode for you to check and save. English and Urdu. |
+| **Loans and lending** | A Loans screen for money you lent or borrowed: repayments, due dates, who owes what, and email reminders to the person who added the loan. Kept apart from your spending. |
+| **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 647 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 848 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -136,7 +140,9 @@ tests/                     Automated checks (run on your computer, never uploade
 | `Recurring` | Expenses added automatically every month |
 | `Reflections` | The reflections written in the app, with the numbers of that period |
 | `Devices` | Phones that have signed in. Set Status to `Revoked` to block one |
-| `Audit` | Log of device sign-ins, edits and deletes |
+| `Audit` | Log of device sign-ins, edits and deletes (loans too) |
+| `Loans` | One row for each loan: who, how much, dates, notes, who can see it, who added it. Made the first time a loan is added |
+| `LoanPayments` | One row for each repayment on a loan. Made with `Loans` |
 | `Dashboard` | Formulas and charts, rebuilt by `buildDashboard()` |
 
 ---
@@ -177,7 +183,7 @@ Allow about 40 minutes the first time.
 1. **Deploy > New deployment**, click the gear icon, choose **Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
 3. Copy the **Web app URL** (it ends in `/exec`).
-4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.15"}`.
+4. Check it: open `YOUR_WEB_APP_URL?ping=1` in a browser. You should see `{"ok":true,"message":"Expense tracker is running","version":"2.17"}`.
 
 > "Anyone" only means anyone can reach the address. Every other request needs a phone token that exists only after an email code, and nothing returns your expenses to someone without one.
 
@@ -340,6 +346,14 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 1. Paste the new `Code.gs`, save, and **deploy a new version** (Deploy > Manage deployments > pencil > New version > Deploy). No `setup()` is needed: there are no sheet changes.
 2. Upload the **ten** app files to GitHub, replacing the old ones. There is a **new file, `export.js`**: without it the export buttons are missing, so upload it with the rest.
 3. Open the app online. Every report now ends with Print / Save as PDF and Download CSV, and History has **Export entries**. Tap **Check connection**: the script version should show 2.15.
+
+### From version 2.15 to 2.17
+
+1. Paste the new `Code.gs`, save, and run **setup** (safe to re-run). It adds the `Settings!A6:B6` switch for who sees new loans (**Yes**). Your other settings are not touched. The `Loans` and `LoanPayments` tabs are made by themselves the first time a loan is added.
+2. **Deploy > Manage deployments > pencil > New version > Deploy.**
+3. Upload the **ten** app files to GitHub, replacing the old ones (no new file this time).
+4. Open the app online on each phone. **Check connection** should show script version 2.17. Reports now has **Trends** and **Custom range**, and Funds has **Loans (lent and borrowed)**.
+5. For loan reminders, make sure each person's email address is in `Settings` column I (next to their name in column H).
 
 ---
 
@@ -809,6 +823,73 @@ Every **Sunday at about 2 am** the script makes a complete copy of your whole sh
 
 ---
 
+## Reports: trends, a custom range, and the entries behind a category
+
+The **Reports** tab has two new choices next to the months and years, and its category bars now open the entries behind them.
+
+### The entries behind a category
+
+In the month report, the year report and the custom range, every **category bar** ends with a small arrow: tap it to see the entries that make up that bar, for the same dates.
+
+- Each entry shows the amount, who made it (**You** for yours), the date and time, the payment mode and the remarks, newest first, with "5 entries, PKR 6,300 in all" at the top. The total is the report's total for that category.
+- **Back to the report** returns to where you were.
+- The list follows `Settings!B5`: when everyone's entries are switched off, only your own are listed, and it says so. At most **300** entries are listed (the newest); the count and total still cover them all.
+- It has the same **Print / Save as PDF** and **Download CSV** buttons as other lists.
+
+### Trends
+
+Choose **Trends** in the Reports box. It shows spending **month by month** in a table: a row for each category (or person) and a column for each month, a small line chart for each row, and a total row and column.
+
+- **By category / By person** switches the rows. **Months** is 3, 6, 12 or 24. **Include fixed costs** adds rent and other fixed-cost categories, which are left out otherwise (as in the other reports). **Savings** entries are never counted.
+- The top eight rows are shown and the rest are added together as **Other**.
+- Tap a category name to see its entries for all those months.
+- **By person** follows `Settings!B5`: when everyone's entries are switched off it shows only you, and says so.
+- Amounts are short ("6.3k"). Scroll the table sideways for many months. **Download CSV** gives every month and the total in full.
+
+### Custom range
+
+Choose **Custom range** to get a report for **any two dates**: type a **From** and **To** (it starts as the 1st of this month to today), or tap **Last 7 days**, **Last 30 days**, **Last 90 days** or **This year so far**, then **Show report**.
+
+- It shows what was **spent**, the **average a day** and an entry, the number of entries, and how it compares with **the period just before** (the same number of days) in words: "100% more than the period before (PKR 4,650)".
+- Below that: what is **not counted** in the spending (fixed costs and Savings entries, shown separately), the Kakeibo split, where the money went (tap a category for its entries), by person, by payment group, a chart (a bar for each day up to 62 days, for each month beyond that), and the biggest single expense.
+- A range that runs into the future is averaged over the days **so far**, and says so.
+- A range can be up to about **5 years**. A start date after the end date, or a missing date, is refused.
+- Needs the internet the first time; a range you have run before shows its saved copy offline ("Last loaded numbers").
+- It has **Print / Save as PDF** and **Download CSV**.
+
+The spending in all of these means the same as in the year report: fixed-cost categories and Savings entries are counted apart, so the numbers agree everywhere.
+
+---
+
+## Loans and lending
+
+The **Loans** screen is in the **Funds** tab: choose **Loans (lent and borrowed)** in the box (or open the link `#loans`).
+
+A loan is money you **lent** (it is owed to you) or **borrowed** (you owe it). It is kept **apart from your spending**, so adding or repaying a loan never changes a budget. If you also want it in your budget, log it as an expense as well.
+
+**The screen.** At the top, three totals: **Owed to you**, **You owe**, and how many loans are **Overdue**. Then **All / Lent / Borrowed**, **Show settled loans**, and **Add a loan**. Each loan is a card with the person, what is outstanding, "You lent PKR 50,000", the dates, how much is repaid (a bar), and a badge: **Due in 30 days**, **Due tomorrow**, **Due today**, **Overdue by 10 days**, **No due date** or **Settled**. Overdue loans come first, then by due date; settled loans are last and hidden until you ask.
+
+**Add a loan.** Choose Lent or Borrowed, the person's name, the amount, the date (today to begin with), an optional **due date** (it cannot be before the loan date), an optional note, and who can see it.
+
+**Record a repayment.** Tap a card to open it, then **Record a repayment**. The amount starts as what is outstanding; it cannot be more than that. A repayment can be part of the loan. When the rest is paid the loan is **settled** and leaves the totals. A wrong repayment can be taken back with **Remove**, and the loan opens again.
+
+**Edit and delete.** On your own loans, **Edit** changes anything except that the amount cannot go below what is already repaid. **Delete** asks first, and removes the loan with its repayments. This cannot be undone.
+
+**Who can see a loan.** Each loan has **Visible to everyone in the family**:
+
+- **Yes:** everyone signed in sees it, and can read it, but **only the person who added it can change it** (repay, edit or delete). Others see "Owner: Sara" and no buttons.
+- **No:** only the person who added it sees it. Anyone else is told "Loan not found", so it does not even show that it exists.
+- `Settings!B6` sets what new loans start as (**Yes** by default). You can always change it for a loan.
+- The totals include the loans you can see.
+
+**Reminders.** A loan with a **due date** sends an email to **the person who added it, and only to them** (at their address in `Settings` column I), **7 days before**, **1 day before**, **on the day**, and **7 and 30 days after** it is overdue. Each goes out once. Settled loans are never mentioned, and a person with no email address in `Settings` gets none. It runs with the daily fund-reminder job, so there is nothing new to install.
+
+**Export.** The Loans screen ends with **Print / Save as PDF** and **Download CSV**: a summary, every loan you can see (with the repaid and outstanding amounts and the status) and every repayment.
+
+**Limits and notes.** Changing loans needs the internet (the last list you loaded still shows offline, marked "Last loaded numbers"). Up to 2,000 loans. Names are cut at 60 characters and notes at 200. Loans and repayments are rows in the `Loans` and `LoanPayments` tabs, so the weekly backup includes them, and adding, repaying, changing and deleting are written to the `Audit` tab.
+
+---
+
 ## Export and print
 
 Every report can leave the app in three ways: **Print / Save as PDF**, **Download CSV**, and **Share CSV**. Each report ends with these buttons, and History has an **Export entries** panel for any dates.
@@ -820,6 +901,10 @@ Every report can leave the app in three ways: **Print / Save as PDF**, **Downloa
 | **Funds tab, All funds** | A row per fund (balance, collected, spent, target, progress, still to reach) and the totals |
 | **Funds tab, a fund** | The statement: summary, month by month, deposits, spending |
 | **Funds tab, Zakat calculator** | The prices, the result, the funds included, the items, the saved records, and the "calculator, not a fatwa" line |
+| **Reports tab, Trends** | A column for each month and a total, by category or person, with a note on whether fixed costs are in |
+| **Reports tab, Custom range** | Summary and comparison, Kakeibo split, categories, people, payment groups and modes, and the daily or monthly series |
+| **The entries behind a category** | One row for each entry in that category and those dates, with totals |
+| **Funds tab, Loans** | A summary, every loan you can see, and every repayment |
 | **History > Export entries** | One row per entry between two dates: date, time, person, category, type, amount, payment mode, remarks, deposit, with totals |
 
 **Print or Save as PDF.** Tap **Print / Save as PDF**. Chrome's print screen opens with a clean page (the app name, the title, who prepared it and when, then the tables). To keep a **PDF**, choose **Save as PDF** as the printer, then save or share the file. Charts are not included: the tables carry the same figures. In Urdu the page is laid out right to left.
@@ -1078,7 +1163,7 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 
 **Backend (`Code.gs`):** paste the new code, save, then **Deploy > Manage deployments > pencil > New version > Deploy**. If the dashboard changed, run `buildDashboard()`. If new tabs or columns were added, run `setup()` again (safe to re-run).
 
-**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v19` becomes `v20`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
+**App files (GitHub):** upload the changed files to your repository (**Add file > Upload files**), replacing the old ones. If you changed any app file, also raise the version in `sw.js` (for example `expense-app-v20` becomes `v21`) so phones fetch the new copy. Each phone updates the next time you open the app with internet. Close and reopen the app once more if the old version still shows.
 
 ---
 
@@ -1153,6 +1238,12 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | The microphone says it is blocked | Allow the microphone for this app in Chrome's site settings. |
 | "Voice entry needs an internet connection" | Chrome sends the speech to an online service. Connect and try again, or type the entry. |
 | It picked the wrong category by voice | It learns your words from your recent entries once you have used a word twice for a category. Check the fields before saving; they are suggestions. |
+| The category bars do not open entries | The app files are older than 2.17: upload all ten and reopen the app online. |
+| "Not your loan" | Only the person who added a loan can repay, edit or delete it. Others can read it if it is shared. |
+| A loan is missing | If it was added as private, only the person who added it can see it. Check `Settings!B6` for the default. |
+| No loan reminder email arrived | The loan needs a **due date**, the person who added it needs an email address in `Settings` column I, and the daily job (`checkFundReminders`) must be installed (**Check connection** shows it). Each reminder goes out once. |
+| "Choose a range of up to 5 years" | A Custom range is at most about 5 years. |
+| Trends by person shows only me | `Settings!B5` is **No**, so each person sees only their own. |
 | There are no export buttons under a report | The report has not loaded yet (open it online once), or `export.js` was not uploaded with the other app files. |
 | There is no **Share CSV** button | The phone or browser cannot share files. Use **Download CSV** and share the file from your Files or Downloads app. |
 | Print opens but I get a printer list, not a PDF | In Chrome's print screen choose **Save as PDF** as the printer. |
@@ -1187,6 +1278,10 @@ A tick means fine, **!** means look at it, a cross means a problem, and a dash m
 | Category limits | One monthly limit per category, on the 39 category rows. The Dashboard table shows the first 20 |
 | Languages | English and Urdu |
 | Export | At most 5,000 entries in one History export |
+| Category entries | The newest 300 are listed |
+| Custom range | About 5 years |
+| Trends | 3, 6, 12 or 24 months |
+| Loans | Up to 2,000 |
 | Personal allowances | Up to 8 people (`Settings` rows 2 to 9, columns S to U) |
 | Everyone's entries | 30 at a time, as many pages as there are entries |
 | Zakat calculator | Up to 100 items and 60 saved records |
@@ -1208,7 +1303,7 @@ Other things to know:
 
 For developers. Everything except the health check is a `POST` to the `/exec` address with a JSON body sent as `text/plain` (this avoids a browser pre-check that Google does not answer). Include `"action"` and, after sign-in, `"token"`.
 
-**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.15"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
+**Health check:** `GET <exec>?ping=1` returns `{"ok":true,"message":"Expense tracker is running","version":"2.17"}`. It is open to anyone with the link and says nothing private. The app compares the version with the one it needs.
 
 | action | token needed | Fields | Reply |
 |---|---|---|---|
@@ -1233,6 +1328,8 @@ For developers. Everything except the health check is a `POST` to the `/exec` ad
 
 - `date` accepts `YYYY-MM-DD` or `DD/MM/YYYY`; `time` is `HH:mm`. Both default to now.
 - `year_report` includes `payGroups` (the year's spending added up by payment group) next to `payments` (by mode).
+- `loans_list` returns the loans you can see (each with `repaid`, `outstanding`, `status`, `daysToDue`, `mine` and its `payments`), `totals` and `defaultShared`. `loan_save` adds a loan, or changes one of yours when `id` is given (`direction` `lent` or `borrowed`, `person`, `amount`, `date`, `due`, `notes`, `shared`). `loan_repay` (`id`, `amount`, `date`, `note`) cannot be more than is outstanding. `loan_delete` and `loan_payment_delete` take an `id`. Only the owner can change a loan, and a private loan answers `Loan not found` to anyone else.
+- `range_report` takes `from` and `to` (up to about 5 years) and returns the stats, split, categories, people, payment groups, a daily or monthly `series`, the biggest expense and the period before (`prev`). `category_entries` takes `category`, `from`, `to` and `scope` and returns the entries (newest first, at most 300, with `count`, `total` and `truncated`; `limitedToMine` when `Settings!B5` is No). `trends` takes `by` (`category` or `person`), `months` (3 to 24) and `includeFixed`, and returns a row for each category or person (the top 8 and `Other`).
 - `export_entries` takes `from`, `to` (inclusive dates) and `scope` (`mine` or `all`) and returns the entries between them, oldest first, with `total`, `truncated` (true when there were more than `limit`, 5,000) and `limit`. `all` answers `Household history is off` when `Settings!B5` is No. The reports are exported by the app from the data it already holds.
 - `household` takes `offset`, `limit` (1 to 60, 30 by default) and `person`, and returns everyone's entries newest first with `total`, `hasMore` and `people`. Each entry has a `mine` flag. It answers `Household history is off` when `Settings!B5` is No.
 - `budget.allowances` (in `config`, `save`, `update` and `delete` replies) and `allowances` (in the month `summary` with `detail`) list `{person, allowance, spent, left, pct, excluded}` for each person with an allowance. When `Settings!B5` is No a phone only receives its own person's.
@@ -1272,6 +1369,8 @@ After installing, check each of these once:
 - [ ] Unlock the app, tap **Turn on fingerprint**, close the app and reopen it: Android asks for your fingerprint and the app opens. Cancel it once: the PIN still works
 - [ ] Tap **اردو**: every screen turns right to left in Urdu. Tap **English** and it returns. Close and reopen: the choice is kept
 - [ ] Set a Qurbani target and date in `Settings`: the Reports tab shows its progress and the monthly amount needed
+- [ ] Funds > **Loans**: add a loan you lent (with a due date), record a part repayment, and check the outstanding amount and the badge; add one you borrowed as private
+- [ ] Reports > a month: tap a category bar and see its entries; **Back** returns. Choose **Trends** and **Custom range** and check the figures against the month report
 - [ ] Open a month report, tap **Download CSV**: the file is in Downloads, opens in Google Sheets with the tables as plain numbers. Tap **Print / Save as PDF**, choose **Save as PDF**, and check the PDF has the title and tables
 - [ ] History > **Export entries**: choose dates and **Download CSV**: one row per entry with totals at the end
 - [ ] Put an allowance for yourself in `Settings` (S to U), reload the app: the Add tab shows "Your allowance: ...", and a Snacks entry lowers it, a Groceries entry (if listed in column U) does not
@@ -1292,10 +1391,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **647 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **848 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the sixteen suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the twenty suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
