@@ -1714,6 +1714,7 @@ function zakatApplyTarget_(p, auth) {
   const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
   st.getRange(zf.row, 14, 1, 3).setValues([[g.result.remaining, date, '']]);   // N: target, O: date, P: last reminder (cleared)
   st.getRange(zf.row, 17).setValue('Balance');
+  bumpData_();   // the fund's target is read by the cached Funds overview
   audit_(auth.person, 'Zakat fund target set', zf.name + ': ' + g.result.remaining + ' by ' + date);
   return { ok: true, fund: zf.name, target: g.result.remaining, date: date, basis: 'balance' };
 }
