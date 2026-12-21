@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.29', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.30', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -757,7 +757,7 @@
   function histQuery() { return $('histQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean); }
   function histMatch(p, q) {
     if (!q.length) return true;
-    var hay = [p.date, p.category, p.remarks, p.payment, p.amount].join(' ').toLowerCase();
+    var hay = [p.date, p.category, p.remarks, p.payment, p.amount, p.person].join(' ').toLowerCase();
     return q.every(function (w) {
       var m = /^([<>])=?(\d+(?:\.\d+)?)$/.exec(w);
       return m ? (m[1] === '>' ? Number(p.amount) > Number(m[2]) : Number(p.amount) < Number(m[2])) : hay.indexOf(w) >= 0;
@@ -1720,20 +1720,24 @@
     $('histList').hidden = all; $('histAll').hidden = !all; $('histPerson').hidden = !all; $('histMore').hidden = !(all && hhMore);
     $('histHint').textContent = t(all ? 'hh.hint' : 'hist.hint');
   }
-  function householdRows() {
+  function householdRows(items) {
     var byDay = {}, order = [];
-    hhItems.forEach(function (e) { if (!byDay[e.date]) { byDay[e.date] = []; order.push(e.date); } byDay[e.date].push(e); });
+    items.forEach(function (e) { if (!byDay[e.date]) { byDay[e.date] = []; order.push(e.date); } byDay[e.date].push(e); });
     return order.map(function (day) {
       return '<h3 class="sec">' + esc(day) + '</h3>' + byDay[day].map(function (e) {
-        return '<div class="qrow"><div><b>' + esc(money(e.amount)) + '</b> &middot; ' + esc(e.mine ? t('hh.you') : e.person) + ' &middot; ' + esc(e.category) + '</div><div class="meta">' + esc(e.time) +
-               (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (e.transfer ? ' &middot; ' + esc(t('xf.tag')) : e.deposit ? ' &middot; ' + esc(t('dep.tag')) : '') + '</div></div>';
+        var c = catParts(e.category), tag = e.transfer ? t('xf.tag') : e.deposit ? t('dep.tag') : '';
+        return '<div class="qrow hrow"><div class="hmain"><span class="hic" aria-hidden="true">' + esc(c.icon) + '</span><div class="hmid"><b>' + esc(c.name) + '</b><div class="meta">' + esc(e.time) +
+               ' &middot; ' + esc(e.mine ? t('hh.you') : e.person) + (e.payment ? ' &middot; ' + esc(e.payment) : '') + (e.remarks ? ' &middot; ' + esc(e.remarks) : '') + (tag ? ' &middot; ' + esc(tag) : '') +
+               '</div></div><span class="hamt">' + esc(money(e.amount)) + '</span></div></div>';
       }).join('');
     }).join('');
   }
   function renderHousehold(stale) {
     var sel = $('histPerson');
     sel.innerHTML = '<option value="">' + esc(t('hh.all.people')) + '</option>' + hhPeople.map(function (p) { return '<option value="' + esc(p) + '"' + (p === hhPerson ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
-    $('histAll').innerHTML = hhItems.length ? householdRows() + (stale ? t('m.last') : '') : '<p class="hint">' + esc(t('hh.empty')) + '</p>';
+    var q = histQuery(), shown = hhItems.filter(function (e) { return histMatch(e, q); });   // searches the entries loaded so far; "Load more" brings older ones
+    $('histCount').hidden = !(q.length && histMode === 'all'); $('histCount').textContent = q.length ? t('hist.found', { n: shown.length }) : '';
+    $('histAll').innerHTML = shown.length ? householdRows(shown) + (stale ? t('m.last') : '') : '<p class="hint">' + esc(t(hhItems.length ? 'hist.nomatch' : 'hh.empty')) + '</p>';
     $('histMore').hidden = !hhMore;
   }
   async function loadHousehold(more) {
@@ -2497,6 +2501,7 @@
   $('expEntries').addEventListener('toggle', function () { if ($('expEntries').open) setExportDefaults(); });
   $('histRefresh').addEventListener('click', function () { loadHistory(); });
   $('histQ').addEventListener('input', function () {
+    if (histMode === 'all') { renderHousehold(false); return; }
     renderHistory();
     if (histQuery().length && !histWide && histMode === 'mine') { histWide = true; loadHistory(); }   // first search: fetch the longer list once
   });
