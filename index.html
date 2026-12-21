@@ -370,6 +370,8 @@
       <div id="histSeg" class="seg" hidden><button type="button" data-hm="mine" class="on" data-i18n="hist.mine">Mine</button><button type="button" data-hm="all" data-i18n="hist.all">Everyone</button></div>
       <p class="hint" id="histHint" data-i18n="hist.hint">Your latest entries. Tap Edit to change one, or Delete to remove it.</p>
       <select id="histPerson" hidden></select>
+      <input id="histQ" type="search" autocomplete="off" data-i18n-ph="hist.search" placeholder="Search remarks, category, date, amount">
+      <p class="hint" id="histCount" hidden></p>
       <button id="histRefresh" class="small" type="button" data-i18n="hist.refresh">Refresh</button>
       <p id="histNote"></p>
       <div id="histList"></div>
@@ -390,6 +392,14 @@
       <div id="monChips" class="chips2"></div>
       <label for="monPeriod" data-i18n="mon.label" hidden>Report</label>
       <select id="monPeriod" hidden><option value="0" data-i18n="mon.0">This month</option><option value="1" data-i18n="mon.1">Last month</option><option value="2" data-i18n="mon.2">2 months ago</option><option value="3" data-i18n="mon.3">This year</option><option value="4" data-i18n="mon.4">Last year</option><option value="5" data-i18n="mon.5">Trends</option><option value="6" data-i18n="mon.6">Custom range</option></select>
+      <div id="incForm" hidden style="border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px;margin-bottom:10px">
+        <label for="incAmt" data-i18n="inc.amount">Amount</label><input id="incAmt" type="text" inputmode="decimal" autocomplete="off">
+        <label for="incSrc" data-i18n="inc.source">Source</label><input id="incSrc" type="text" value="Salary" autocomplete="off">
+        <label for="incDate" data-i18n="inc.date">Date</label><input id="incDate" type="date">
+        <label for="incNote" data-i18n="inc.remarks">Remarks (optional)</label><input id="incNote" type="text" autocomplete="off">
+        <p id="incMsg"></p>
+        <button id="incSave" class="primary" type="button" data-i18n="inc.save">Save income</button> <button id="incCancel" class="small" type="button" data-i18n="inc.cancel">Cancel</button>
+      </div>
       <div id="monBody" style="margin-top:12px"><p class="hint">Loading your numbers...</p></div>
     </div>
 

@@ -31,6 +31,7 @@ const FUNDS = 'Funds';
 const DEVICES = 'Devices';
 const RECURRING = 'Recurring';
 const REFLECTIONS = 'Reflections';
+const INCOME = 'Income';
 const AUDIT = 'Audit';
 const DASHBOARD = 'Dashboard';
 const HEADERS = ['Date', 'Month', 'Time', 'Category', 'Amount', 'Payment Mode', 'Remarks', 'Device Name', 'Person', 'ID', 'Kakeibo Type', 'Fund Action'];
@@ -38,13 +39,14 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.21';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.23';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
 const OTP_MAX_REQUESTS = 3;   // codes a person can request per 10 minutes
 const LOCK_SECONDS = 60;      // the app asks for the PIN again after this long in the background
 const RECENT_LIMIT = 40;      // entries shown in the app's History
+const RECENT_MAX = 300;       // most the app may ask for when searching History
 
 // [category, Kakeibo type, fixed cost?]
 const DEFAULT_CATEGORIES = [
@@ -453,7 +455,7 @@ function routeAction_(p) {
   switch (action) {
     case 'config': return configFor_(auth);
     case 'save': return saveExpense_(p, auth);
-    case 'recent': return recentEntries_(auth);
+    case 'recent': return recentEntries_(auth, p);
     case 'household': return householdHistory_(p, auth);
     case 'export_entries': return exportEntries_(p, auth);
     case 'range_report': return cachedRead_('range_report', p, auth, function () { return rangeReport_(p, auth); });
@@ -490,6 +492,9 @@ function routeAction_(p) {
     case 'zakat_apply_target': return zakatApplyTarget_(p, auth);
     case 'year_report': return cachedRead_('year_report', p, auth, function () { return yearReport_(p); });
     case 'reflect': return saveReflection_(p, auth);
+    case 'income_add': return incomeAdd_(p, auth);
+    case 'income_month': return incomeMonth_(p, auth);
+    case 'income_delete': return incomeDelete_(p, auth);
     default: return { ok: false, error: 'Unknown action' };
   }
 }
@@ -699,13 +704,14 @@ function addExpense_(f, cfg) {
 }
 
 /** The signed-in person's latest entries (newest first), for the app's History screen. */
-function recentEntries_(auth) {
+function recentEntries_(auth, p) {
+  const limit = Math.min(Math.max(Math.floor(Number(p && p.limit)) || RECENT_LIMIT, 1), RECENT_MAX);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXPENSES);
   const last = sh.getLastRow();
   if (last < 2) return { ok: true, entries: [] };
   const rows = sh.getRange(2, 1, last - 1, 12).getValues();
   const out = [], withReceipt = receiptIds_();
-  for (let i = rows.length - 1; i >= 0 && out.length < RECENT_LIMIT; i--) {
+  for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
     const r = rows[i];
     if (!r[9] || !(r[0] instanceof Date)) continue;                 // entries without an id cannot be edited
     if (norm_(r[8]) !== norm_(auth.person)) continue;               // you only see and change your own entries
@@ -1714,7 +1720,6 @@ function zakatApplyTarget_(p, auth) {
   const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
   st.getRange(zf.row, 14, 1, 3).setValues([[g.result.remaining, date, '']]);   // N: target, O: date, P: last reminder (cleared)
   st.getRange(zf.row, 17).setValue('Balance');
-  bumpData_();   // the fund's target is read by the cached Funds overview
   audit_(auth.person, 'Zakat fund target set', zf.name + ': ' + g.result.remaining + ' by ' + date);
   return { ok: true, fund: zf.name, target: g.result.remaining, date: date, basis: 'balance' };
 }
@@ -2492,6 +2497,83 @@ function reflectionsList_(auth) {
     items.push({ date: r[0] instanceof Date ? dayStr_(r[0]) : String(r[0] || '').slice(0, 10), kind: String(r[2]), label: String(r[3] || ''), q1: String(r[4] || ''), q2: String(r[5] || ''), q3: String(r[6] || ''), numbers: String(r[7] || '') });
   }
   return { ok: true, v: 1, items: items };
+}
+
+// ======================================================================
+// Income (private: each person sees and changes only their own)
+// ======================================================================
+
+function incomeSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(INCOME);
+  if (!sh) {   // made on first use, so no setup() run is needed
+    sh = ss.insertSheet(INCOME);
+    sh.getRange(1, 1, 1, 7).setValues([['Date', 'Person', 'Source', 'Amount', 'Remarks', 'ID', 'Saved at']]).setFontWeight('bold');
+    sh.getRange('A2:A3000').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('D2:D3000').setNumberFormat('#,##0');
+    sh.setColumnWidths(1, 7, 120);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function incomeDay_(v) { return v instanceof Date ? dayStr_(v) : String(v || '').slice(0, 10); }
+
+function incomeAdd_(p, auth) {
+  const amount = Number(p.amount), dateStr = cleanDate_(p.date || today_());
+  const id = String(p.id || '').trim().slice(0, 60);
+  if (!(amount > 0) || amount > 1e9 || !isFinite(amount)) return { ok: false, error: 'Invalid amount' };
+  if (!dateStr) return { ok: false, error: 'Invalid date' };
+  if (!id) return { ok: false, error: 'Invalid income entry' };
+  const source = String(p.source || '').trim().slice(0, 60) || 'Income', remarks = String(p.remarks || '').trim().slice(0, 200);
+  return withLock_(function () {
+    const sh = incomeSheet_(), last = sh.getLastRow();
+    if (last > 1) {
+      const start = Math.max(2, last - 199);
+      if (sh.getRange(start, 6, last - start + 1, 1).getValues().flat().indexOf(id) !== -1) return { ok: true, duplicate: true };   // a retry of the same entry
+    }
+    sh.appendRow([dateStr, auth.person, source, Math.round(amount * 100) / 100, remarks, id, new Date()]);
+    audit_(auth.person, 'income_add', source + ' ' + amount + ' ' + dateStr);
+    return { ok: true };
+  });
+}
+
+/** Your income for one month (ym = "YYYY-MM"): the total and the latest entries. */
+function incomeMonth_(p, auth) {
+  const ym = String(p.ym || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(ym)) return { ok: false, error: 'Invalid month' };
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INCOME);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, ym: ym, total: 0, items: [] };
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues(), items = [];
+  let total = 0;
+  rows.forEach(function (r) {
+    if (norm_(r[1]) !== norm_(auth.person)) return;
+    const day = incomeDay_(r[0]);
+    if (day.slice(0, 7) !== ym) return;
+    const amt = Number(r[3]) || 0;
+    total += amt;
+    items.push({ id: String(r[5]), date: day, source: String(r[2] || ''), amount: amt, remarks: String(r[4] || '') });
+  });
+  items.sort(function (a, b) { return b.date.localeCompare(a.date); });
+  return { ok: true, ym: ym, total: Math.round(total * 100) / 100, items: items.slice(0, 60) };
+}
+
+function incomeDelete_(p, auth) {
+  const id = String(p.id || '').trim();
+  if (!id) return { ok: false, error: 'Invalid income entry' };
+  return withLock_(function () {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INCOME);
+    if (!sh || sh.getLastRow() < 2) return { ok: false, error: 'Entry not found' };
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][5]) !== id) continue;
+      if (norm_(rows[i][1]) !== norm_(auth.person)) return { ok: false, error: 'Not your entry' };
+      sh.deleteRow(i + 2);
+      audit_(auth.person, 'income_delete', rows[i][2] + ' ' + rows[i][3]);
+      return { ok: true };
+    }
+    return { ok: false, error: 'Entry not found' };
+  });
 }
 
 // ======================================================================

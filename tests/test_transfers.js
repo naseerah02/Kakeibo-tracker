@@ -79,6 +79,8 @@ const d1=post(TA,'delete',{id:'tr-1-o'}); ok(d1.ok===false&&d1.error==='Part of 
 const u1=post(TA,'update',{id:'tr-1-i',amount:5,category:'Hajj 🕋',payment:'Cash',date:'2026-06-15',time:'10:00'}); ok(u1.ok===false&&u1.error==='Part of a fund transfer'&&sheets.Expenses.grid.find(r=>r[9]==='tr-1-i')[4]===3000,'editing one row is refused too, and the amount is unchanged');
 // ---- entries are marked
 const rec=post(TA,'recent'); ok(rec.entries.filter(e=>e.transfer).length>=2&&rec.entries.find(e=>e.id==='tr-1-o').deposit===true&&rec.entries.find(e=>e.id==='seed3').transfer===false,'History marks the rows as transfers (and as deposits)');
+const r1=post(TA,'recent',{limit:1}), rAll=post(TA,'recent',{limit:999}), rBad=post(TA,'recent',{limit:'abc'});
+ok(r1.entries.length===1&&rAll.entries.length===rec.entries.length&&rBad.entries.length===rec.entries.length,'recent takes an optional limit (1 gives one entry; huge or junk values fall back safely)');
 // ---- undo
 ok(post(TS,'fund_transfer_undo',{cid:'tr-1'}).error==='Not your transfer'&&post(TA,'fund_transfer_undo',{cid:'nothere'}).error==='Transfer not found'&&post(TA,'fund_transfer_undo',{cid:''}).error==='Transfer not found','only the person who made it can undo it; unknown ones are refused');
 sheets.Expenses.grid.push(E(Date.UTC(2026,5,14),'Hajj 🕋',4500,'Ali','Android','','spend1')); sheets.Expenses.grid[exRows()-1][11]='';
