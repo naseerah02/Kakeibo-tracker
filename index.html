@@ -305,6 +305,7 @@
 
     <div id="tabAdd">
       <p class="banner" id="banner" hidden></p>
+      <div class="banner" id="upBox" hidden style="cursor:pointer"></div>
       <div class="banner" id="updBanner" hidden><span id="updText"></span> <button class="small" id="updBtn" type="button"></button></div>
       <div class="banner" id="limitNote" hidden></div>
       <div class="banner" id="allowNote" hidden></div>
@@ -392,6 +393,13 @@
       <div id="monChips" class="chips2"></div>
       <label for="monPeriod" data-i18n="mon.label" hidden>Report</label>
       <select id="monPeriod" hidden><option value="0" data-i18n="mon.0">This month</option><option value="1" data-i18n="mon.1">Last month</option><option value="2" data-i18n="mon.2">2 months ago</option><option value="3" data-i18n="mon.3">This year</option><option value="4" data-i18n="mon.4">Last year</option><option value="5" data-i18n="mon.5">Trends</option><option value="6" data-i18n="mon.6">Custom range</option></select>
+      <div id="limForm" hidden style="border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px;margin-bottom:10px">
+        <h3 class="sec" data-i18n="lim.title">Monthly limits</h3>
+        <p class="hint" data-i18n="lim.hint">Leave a box empty for no limit. Everyone in the family sees these limits.</p>
+        <div id="limRows"></div>
+        <p id="limMsg"></p>
+        <button id="limSave" class="primary" type="button" data-i18n="lim.save">Save limits</button> <button id="limCancel" class="small" type="button" data-i18n="inc.cancel">Cancel</button>
+      </div>
       <div id="incForm" hidden style="border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px;margin-bottom:10px">
         <label for="incAmt" data-i18n="inc.amount">Amount</label><input id="incAmt" type="text" inputmode="decimal" autocomplete="off">
         <label for="incSrc" data-i18n="inc.source">Source</label><input id="incSrc" type="text" value="Salary" autocomplete="off">

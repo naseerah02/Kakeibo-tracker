@@ -40,6 +40,8 @@ const suites = [
   ['test_history_search_app.js','App: History search (words, >amount, <amount) and longer list'],
   ['test_income.js',           'Backend: income (private, no duplicates, month totals, delete own)'],
   ['test_income_app.js',       'App: income and savings on the Reports month tab, offline queue'],
+  ['test_limits_edit.js',      'Backend: category limits set from the app (checked first, written together)'],
+  ['test_limits_up_app.js',    'App: edit limits, Coming up strip and list with loans, update check on resume'],
 ];
 let passed = 0, total = 0, bad = 0;
 console.log('Expense tracker tests\n');
