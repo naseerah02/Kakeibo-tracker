@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.32)
+# Kakeibo Family Expense Tracker (Android, v2.34)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -77,7 +77,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 1338 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1344 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -447,6 +447,24 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 5. **Coming up strip on the Add screen:** when something is late or due within 7 days, a short card shows the first three; tap it for the full list.
 6. **Update check:** when you come back to the app after using another app, it now looks for a new version (at most every 10 minutes), so the "A new version is ready" notice appears without closing the app.
 7. New Urdu texts to check: the `lim.*` texts, `up.strip`, `up.more`, `bn.up.loanpay`, `bn.up.loanget`, `bn.up.incoming`.
+
+---
+
+### From version 2.33 to 2.34 (settle-up: balance per person)
+
+1. `Code.gs` is **unchanged** (2.26). Upload `app.js`, `i18n.js` and `sw.js`. Open the app twice.
+2. **Funds > Loans** now starts with **Balance per person**: your open loans added up per name (capitals ignored), lent minus borrowed, for example "Bilal owes you PKR 11,000" or "You owe Sara PKR 7,000". Settled loans leave no balance; to settle up, use the existing **Repay** on the loan.
+3. A separate split/IOU ledger was not built, because Loans already records who owes whom, repayments and settling, for anyone by name.
+4. New Urdu texts to check: `ln.net.title`, `ln.net.owes`, `ln.net.you`.
+
+---
+
+### From version 2.32 to 2.33 (monthly PDF by email)
+
+1. `Code.gs` changed (script version 2.26): paste it into Apps Script and **deploy a new version**. No `setup()` and no app files to upload.
+2. The monthly summary email (sent on the 1st for the month that ended) now has the same report attached as a **PDF**. The weekly email is unchanged. If Google cannot make the PDF, the email still goes out without it.
+3. The first time the script makes a PDF, Google may ask you to approve one more permission; run `sendMonthlySummary` once from the editor to see it, or wait for the next send.
+4. The PDF is made from the email's own layout, so it looks like the email, on one or more A4 pages.
 
 ---
 
@@ -1632,7 +1650,7 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **1338 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1344 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
