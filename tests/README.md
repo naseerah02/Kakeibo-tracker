@@ -57,6 +57,9 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_income_app.js` | Income box on the Reports month tab: add, offline queue, list, delete, savings rate |
 | `test_limits_edit.js` | Setting category limits from the app: written to Settings column G, all-or-nothing, odd names refused, audit |
 | `test_limits_up_app.js` | Edit limits form, the Coming up strip on Add and the full list with loans, and the update check when the app is resumed |
+| `test_review_app.js` | Month-end review prompt on Add, the income line under Reflect, and left-over counting fixed bills |
+| `test_goals_app.js` | The Savings goals card on Add (funds with a target, hidden when none, tap opens Funds) |
+| `test_insights_vs_app.js` | The "Compared with last month" lines (month in progress vs finished month) |
 
 ## When to run them
 

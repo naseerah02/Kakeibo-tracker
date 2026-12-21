@@ -46,6 +46,19 @@ const tie=V.buildWordMap([{category:'G',remarks:'bread'},{category:'G',remarks:'
 ok(wm.car===undefined&&wm.work===undefined,'short words and words used once are not learned');
 ok(Object.keys(V.buildWordMap(undefined)).length===0&&Object.keys(V.buildWordMap([null,{},{category:'a'},{remarks:'b'}])).length===0,'missing or incomplete entries are ignored');
 const own=V.buildWordMap([{category:'Groceries',remarks:'groceries again'},{category:'Groceries',remarks:'groceries more'}]); ok(own.grocery===undefined&&own.grocerie===undefined,'a word that is already in the category\'s own name is not learned');
+// ---- spoken dates (today in these tests is Monday 2026-06-15)
+const D=t=>P(t).date;
+ok(D('300 rickshaw 3 days ago')==='2026-06-12'&&D('300 rickshaw three days ago')==='2026-06-12'&&D('300 rickshaw a week ago')==='2026-06-08'&&D('300 rickshaw 2 weeks ago')==='2026-06-01','"N days ago", "a week ago" and "N weeks ago" count back from today');
+ok(D('300 rickshaw last friday')==='2026-06-12'&&D('300 rickshaw on friday')==='2026-06-12'&&D('300 rickshaw last monday')==='2026-06-08'&&D('300 rickshaw on monday')==='2026-06-15','a weekday means the latest one up to today; "last" skips today');
+ok(D('300 rickshaw on the 12th')==='2026-06-12'&&D('300 rickshaw on the 20th')==='2026-05-20'&&D('300 rickshaw 31st')==='2026-05-31','"the 12th" is this month, or last month when that day has not come yet');
+ok(D('300 rickshaw 12 december')==='2025-12-12'&&D('300 rickshaw march 3rd')==='2026-03-03'&&D('300 rickshaw 12th of march')==='2026-03-12'&&D('300 rickshaw 15 june')==='2026-06-15','a day with a month name is the latest such date up to today');
+ok(D('300 rickshaw 30 february')===''&&D('300 rickshaw on the 31st of april')==='','a date that does not exist gives no date');
+ok(D('300 rickshaw teen din pehle')==='2026-06-12'&&D('1200 rickshaw 2 hafte pehle')==='2026-06-01','Roman Urdu "din pehle" and "hafte pehle" work');
+ok(D('300 rickshaw \u062a\u06cc\u0646 \u062f\u0646 \u067e\u06c1\u0644\u06d2')==='2026-06-12','Urdu script "تین دن پہلے" works');
+const pd=P('transport 450 last friday cash');
+ok(pd.amount===450&&pd.category==='Transport 🚗'&&pd.date==='2026-06-12'&&!/friday|last/i.test(pd.remarks),'the date words are removed from the remarks and do not disturb the amount or category');
+ok(P('rickshaw 3 days ago 450').amount===450&&P('groceries 12 december 800').amount===800&&P('800 groceries on the 12th').amount===800,'the day number is not mistaken for the amount');
+ok(V.parse('300 rickshaw last friday',{categories:CATS,payments:PAYS}).date==='','with no "today" known, no date is guessed');
 // ---- the payment words agree with the script's own list
 const ctxGs={}; vm.createContext(ctxGs); vm.runInContext(fs.readFileSync(path.join(ROOT,'Code.gs'),'utf8').replace(/^const /gm,'var '),ctxGs);
 const gs=ctxGs.PAYMENT_ALIASES, mine=V.PAY_ALIASES, shared=Object.keys(mine).filter(k=>gs[k]!==undefined), disagree=shared.filter(k=>gs[k]!==mine[k]);

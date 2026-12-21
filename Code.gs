@@ -39,7 +39,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.24';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.25';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -1301,8 +1301,9 @@ function summaryFor_(p) {
   const cfg = getConfig_();
   const rows = readExpenses_();
   const stats = computeStats_(rows, period, dateStr, cfg, !!p.detail);
-  const prev = computeStats_(rows, period, previousDate_(period, dateStr), cfg);
+  const prev = computeStats_(rows, period, previousDate_(period, dateStr), cfg, !!p.detail);
   const res = { ok: true, stats: stats, prev: { label: prev.label, spent: prev.spent } };
+  if (p.detail && prev.byCategory) res.prev.byCategory = prev.byCategory;   // for the app's 'compared with last month' lines
   if (p.detail) { res.funds = fundBalances_(dateStr); res.targets = fundTargets_(today_()); res.limits = categoryLimits_(rows, dateStr.slice(0, 7), cfg); res.allowances = personalAllowances_(rows, dateStr.slice(0, 7), cfg); }   // for the app's Month tab
   return res;
 }
