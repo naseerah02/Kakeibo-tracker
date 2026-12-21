@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.27)
+# Kakeibo Family Expense Tracker (Android, v2.29)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -77,7 +77,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 1301 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1325 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -449,6 +449,18 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 7. New Urdu texts to check: the `lim.*` texts, `up.strip`, `up.more`, `bn.up.loanpay`, `bn.up.loanget`, `bn.up.incoming`.
 
 ---
+
+### From version 2.27 to 2.29 (month-end review, spoken dates, left-over fix)
+
+1. `Code.gs` is **unchanged** (script version 2.24). Nothing to paste or deploy.
+2. Upload the changed app files to GitHub: `index.html`, `app.js`, `i18n.js`, `voice.js` and `sw.js`. Open the app twice.
+3. **Month-end review:** in the last 3 days of a month, and the first 5 days of the next, a card on the Add screen asks for the Monthly reflection. Tap it to open Reflect with that month chosen; it disappears once the review is saved. Reflect also shows an income line with your savings goal compared to what was kept.
+4. **Fix (my mistake in 2.26):** "Left over" on the Reports month tab did not count fixed bills such as rent, so it was too high. It now uses spent plus fixed bills, and the line is labelled "Spent (with fixed bills)".
+5. **Voice dates:** you can say "3 days ago", "a week ago", "last Friday", "on Friday", "on the 12th", "12 December" and Roman Urdu or Urdu "teen din pehle" / "تین دن پہلے". A date is never in the future. Urdu "kal" is not read, because it can mean yesterday or tomorrow.
+6. New Urdu texts to check: `inc.spent`, `rev.income`, `rev.goal.ok`, `rev.goal.short`, `rev.prompt`.
+
+---
+
 
 ## Daily use
 
@@ -1593,7 +1605,7 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **1301 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1325 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
