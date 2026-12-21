@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.32', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.34', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -2092,10 +2092,25 @@
     set('lnFdir', l.direction || 'lent'); set('lnFperson', l.person || ''); set('lnFamount', l.amount || ''); set('lnFdate', l.date || todayStr()); set('lnFdue', l.due || ''); set('lnFnotes', l.notes || '');
     $('lnFshared').checked = f.mode === 'edit' ? !!l.shared : !(lnData && lnData.defaultShared === false);
   }
+  // Settle-up view: open loans added up per person (same name, any capitals), lent minus borrowed.
+  function loanBalancesHtml(loans) {
+    var by = {}, order = [];
+    loans.forEach(function (l) {
+      if (l.status === 'settled') return;
+      var k = l.person.trim().toLowerCase(); if (!by[k]) { by[k] = { name: l.person.trim(), net: 0 }; order.push(k); }
+      by[k].net += (l.direction === 'lent' ? 1 : -1) * l.outstanding;
+    });
+    var rows = order.map(function (k) { return by[k]; }).filter(function (x) { return Math.abs(x.net) > 0.005; }).sort(function (x, y) { return Math.abs(y.net) - Math.abs(x.net); });
+    if (!rows.length) return '';
+    return '<h3 class="sec">' + esc(t('ln.net.title')) + '</h3>' + rows.map(function (x) {
+      return '<p class="meta" style="margin:2px 0">' + t(x.net > 0 ? 'ln.net.owes' : 'ln.net.you', { p: esc(x.name), amt: '<b>' + esc(money(Math.abs(x.net))) + '</b>' }) + '</p>';
+    }).join('');
+  }
   function renderLoans(stale) {
     var d = lnData, tt = d.totals; expData.loans = d;
     var h = '<h3 class="sec" style="margin-top:0">' + esc(t('ln.title')) + '</h3><p class="hint">' + esc(t('ln.intro')) + '</p>';
     h += '<div class="kpis"><div><small>' + esc(t('ln.kpi.owed')) + '</small><b>' + esc(money(tt.owedToYou)) + '</b></div><div><small>' + esc(t('ln.kpi.owe')) + '</small><b>' + esc(money(tt.youOwe)) + '</b></div><div><small>' + esc(t('ln.kpi.over')) + '</small><b class="' + (tt.overdue ? 'neg' : '') + '">' + tt.overdue + '</b></div></div>';
+    h += loanBalancesHtml(d.loans);
     h += '<div class="seg">' + ['all', 'lent', 'borrowed'].map(function (k) { return '<button type="button" data-lnf="' + k + '" class="' + (lnFilter === k ? 'on' : '') + '">' + esc(t('ln.f.' + k)) + '</button>'; }).join('') + '</div>';
     h += '<label class="chk"><input type="checkbox" data-lnsettled' + (lnSettled ? ' checked' : '') + '> ' + esc(t('ln.settled')) + '</label>';
     if (lnNote) h += '<p class="' + (lnNote.bad ? 'err' : 'hint') + '" id="lnNote">' + esc(lnNote.text) + '</p>';
