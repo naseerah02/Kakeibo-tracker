@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.24)
+# Kakeibo Family Expense Tracker (Android, v2.26)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -77,7 +77,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 1224 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1269 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -422,6 +422,21 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 4. **Funds:** All funds and each fund are chips, and every fund is a card in the overview. Loans, Bills, Move money and Zakat are opened from **More**.
 5. **History:** each entry is one compact row (icon from the category emoji, name, date, remarks, amount). Tap a row to show **Edit**, **Delete** and **Receipt**.
 6. The **Everyone** view in History keeps its old layout. One text needs a native-speaker check in Urdu: the History hint ("Tap one to edit it, delete it or add a receipt.").
+
+### From version 2.24 to 2.25 (History search)
+
+1. `Code.gs` changed (script version 2.22): paste it into Apps Script and **deploy a new version**. No `setup()` needed. The app still works with the old script, but searching then only covers your latest 40 entries.
+2. Upload the changed app files to GitHub: `index.html`, `app.js`, `i18n.js` and `sw.js`. Open the app twice.
+3. **History now has a search box.** Type words to match date, category, remarks, payment mode or amount. All words must match. `>500` finds amounts over 500 and `<200` under 200, for example `food >500`. The first search loads up to 300 entries once; a count shows how many were found.
+4. Two new texts need a native-speaker check in Urdu: the search hint and "No entries match."
+
+### From version 2.25 to 2.26 (Income and savings)
+
+1. `Code.gs` changed (script version 2.23): paste it into Apps Script and **deploy a new version**. No `setup()` needed: the **Income** tab is made the first time you save income.
+2. Upload the changed app files to GitHub: `index.html`, `app.js`, `i18n.js` and `sw.js`. Open the app twice.
+3. **Reports > This month / Last month / 2 months ago** now has an **Income and savings** box: income, spent and left over, with the share of income you kept. Tap **+ Add income** to enter an amount, source (for example Salary), date and remarks. It works offline like expenses and is never saved twice.
+4. Income is **private**: each person sees and deletes only their own. It is separate from the planned monthly income in the Plan tab. Income does not change the allowance, limits or Kakeibo split.
+5. Several new texts need a native-speaker check in Urdu (the `inc.*` texts and "Income" in the waiting list).
 
 ---
 
@@ -1568,10 +1583,10 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **1224 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1269 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
 3. Run `npm test`.
 
-You get one line for each of the thirty-one suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.
+You get one line for each of the thirty-five suites and a total, and any failure is printed in full. Run them after changing `Code.gs` or the app and before you deploy or upload. They do not replace trying the app on a real phone. Details are in `tests/README.md`.

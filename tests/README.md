@@ -52,6 +52,9 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_shell_app.js` | Teal shell: bottom bar, More menu (opens Funds screens, Reflect, language, lock), fingerprint-first lock screen, new texts, cache name |
 | `test_add_app.js` | Add screen layout (amount, category, remarks, More details fold with its summary line, sticky Save), six code boxes and sign-in icons |
 | `test_reports_app.js` | Reports period chips and Kakeibo donut, Funds chips and fund cards, History compact rows (tap to open Edit, Delete, Receipt) |
+| `test_history_search_app.js` | History search box: words, >amount and <amount, fetching up to 300 entries once, clear message when nothing matches |
+| `test_income.js` | Income on the script side: its own tab made on first use, no duplicates on retry, private per person, month totals, delete only your own |
+| `test_income_app.js` | Income box on the Reports month tab: add, offline queue, list, delete, savings rate |
 
 ## When to run them
 
