@@ -55,6 +55,8 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_history_search_app.js` | History search box: words, >amount and <amount, fetching up to 300 entries once, clear message when nothing matches |
 | `test_income.js` | Income on the script side: its own tab made on first use, no duplicates on retry, private per person, month totals, delete only your own |
 | `test_income_app.js` | Income box on the Reports month tab: add, offline queue, list, delete, savings rate |
+| `test_limits_edit.js` | Setting category limits from the app: written to Settings column G, all-or-nothing, odd names refused, audit |
+| `test_limits_up_app.js` | Edit limits form, the Coming up strip on Add and the full list with loans, and the update check when the app is resumed |
 
 ## When to run them
 

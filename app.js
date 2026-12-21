@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.26', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.27', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -93,6 +93,7 @@
     if (x === 'month') loadMonth();
     if (x === 'funds') loadFunds();
     if (x === 'reflect') loadSummary();
+    if (x === 'add') paintUpcoming(true);
   }
   function switchTab(x) { tab = x; renderTabs(); onTab(x); }
   function renderAll() {
@@ -453,7 +454,7 @@
     if (r.kind === 'ok') {
       await Core.kvSet('cfg', r.cfg); cfg = r.cfg;
       if (r.cfg.person && r.cfg.person !== conn.person) { conn.person = r.cfg.person; await Core.kvSet('conn', conn); }
-      buildForm(); renderAll(); tryFund();
+      buildForm(); renderAll(); tryFund(); paintUpcoming(true);
       $('retryCfg').hidden = true;
       if (cfgMsg && $('status').textContent === cfgMsg) { say('', ''); cfgMsg = ''; }
     } else if (r.kind === 'auth') {
@@ -920,6 +921,8 @@
         h += barRow(l.category, fmt(l.spent) + ' / ' + fmt(l.limit), pct, l.spent > l.limit ? 'var(--err)' : pct >= ((cfg && cfg.warnAt) || 80) ? 'var(--warn)' : '');
       });
     }
+    if (!lims.length) h += '<h3 class="sec">' + t('m.limits') + '</h3><p class="hint">' + esc(t('lim.none')) + '</p>';
+    h += '<p><button class="small" type="button" data-limedit>' + esc(t('lim.edit')) + '</button></p>';
     if (s.weeks && s.weeks.length) h += '<h3 class="sec">' + t('m.byweek') + '</h3>' + weeksSvg(s.weeks);
     if (s.daily && s.daily.length) h += '<h3 class="sec">' + t('m.byday') + '</h3>' + daysSvg(s.daily, n === 0 ? +todayStr().slice(8, 10) : 0);
     if (d.funds && d.funds.length) {
@@ -957,6 +960,35 @@
     return '<svg class="donut" viewBox="0 0 120 120" role="img" aria-label="' + esc(t('m.split')) + '">' + segs +
       '<text class="donut-c1" x="60" y="56" text-anchor="middle">' + esc(t('k.spent')) + '</text><text class="donut-c2" x="60" y="73" text-anchor="middle">' + fmt(total) + '</text></svg>';
   }
+  // ---------- Edit monthly category limits (Settings column G) ----------
+  function openLimits() {
+    var cur = {}; ((cfg && cfg.budget && cfg.budget.limits) || []).forEach(function (l) { cur[l.category] = l.limit; });
+    $('limRows').innerHTML = ((cfg && cfg.categories) || []).map(function (c, i) {
+      return '<label for="lim' + i + '">' + esc(c) + '</label><input id="lim' + i + '" type="text" inputmode="numeric" autocomplete="off" data-limcat="' + esc(c) + '" data-was="' + (cur[c] || '') + '" value="' + (cur[c] || '') + '">';
+    }).join('');
+    paint($('limMsg'), '', ''); $('limForm').hidden = false; $('limForm').scrollIntoView();
+  }
+  async function saveLimits() {
+    var out = {}, bad = false;
+    Array.prototype.forEach.call($('limRows').querySelectorAll('input[data-limcat]'), function (i) {
+      var v = i.value.replace(/[,\s]/g, '');
+      if (v === i.getAttribute('data-was')) return;
+      if (v !== '' && !/^\d{1,10}$/.test(v)) bad = true;
+      out[i.getAttribute('data-limcat')] = v;
+    });
+    if (bad) { paint($('limMsg'), t('lim.bad'), 'err'); return; }
+    if (!Object.keys(out).length) { $('limForm').hidden = true; return; }
+    var r;
+    try { r = await Core.api(conn, 'limits_set', { limits: out }); } catch (e) { paint($('limMsg'), t('lim.offline'), 'err'); return; }
+    if (r && r.error === 'Not authorised') { needAuth(t('auth.short')); return; }
+    if (!(r && r.ok)) { paint($('limMsg'), errText((r && r.error) || t('del.fail')), 'err'); return; }
+    $('limForm').hidden = true;
+    await loadConfig(); loadMonth();
+  }
+  $('upBox').addEventListener('click', function () { fsFund = '__bills'; switchTab('funds'); });
+  $('limSave').addEventListener('click', saveLimits);
+  $('limCancel').addEventListener('click', function () { $('limForm').hidden = true; });
+
   // ---------- Income and savings (private to each person) ----------
   var incN = -1;   // which month tab the open income box belongs to
   function incomeHtml(d, spent, n) {
@@ -2129,14 +2161,32 @@
     if ($('bnFactive')) $('bnFactive').checked = b.active !== false;
     $('bnCom').hidden = $('bnFkind').value !== 'committee';
   }
+  function upKind(type) { return t(type === 'recurring' ? 'bn.up.recurring' : type === 'loan_pay' ? 'bn.up.loanpay' : type === 'loan_get' ? 'bn.up.loanget' : 'bn.kind.' + type); }
+  // A short "coming up" strip on the Add screen: what is late or due in the next 7 days (from the saved copy, refreshed when online).
+  var upAt = 0;
+  async function paintUpcoming(fetchNew) {
+    var box = $('upBox'); if (!box) return;
+    var u = await Core.kvGet('upcoming');
+    if (fetchNew && conn && conn.token && navigator.onLine && Date.now() - upAt > 120000) {
+      upAt = Date.now();
+      try { var r = await Core.api(conn, 'upcoming', {}); if (r && r.ok) { u = r; await Core.kvSet('upcoming', r); bnUp = r; } } catch (e) { /* keep the saved copy */ }
+    }
+    var soon = u && u.v === 1 ? u.items.filter(function (x) { return x.daysToDue <= 7; }) : [];
+    if (!soon.length) { box.hidden = true; return; }
+    box.innerHTML = '<b>' + esc(t('up.strip', { n: soon.length })) + '</b>' + soon.slice(0, 3).map(function (x) {
+      var w = bnWhen(x.daysToDue, '');
+      return '<div class="meta"><span class="' + (w.cls === 'over' ? 'neg' : '') + '">' + esc(w.text) + '</span> &middot; ' + esc(x.name) + ' &middot; ' + esc(money(x.amount)) + '</div>';
+    }).join('') + (soon.length > 3 ? '<div class="meta">' + esc(t('up.more', { n: soon.length - 3 })) + '</div>' : '');
+    box.hidden = false;
+  }
   function bnUpHtml() {
     var u = bnUp, h = '<h3 class="sec">' + esc(t('bn.up.title')) + '</h3>';
     if (!u) return '';
     if (!u.items.length) return h + '<p class="hint">' + esc(t('bn.up.none')) + '</p>';
     return h + u.items.map(function (x) {
       var w = bnWhen(x.daysToDue, '');
-      return '<div class="qrow"><div><b>' + esc(x.name) + '</b> &middot; ' + esc(money(x.amount)) + '</div><div class="meta">' + esc(x.due) + ' &middot; ' + esc(w.text) + ' &middot; ' + esc(t(x.type === 'recurring' ? 'bn.up.recurring' : 'bn.kind.' + x.type)) + '</div></div>';
-    }).join('') + '<p class="meta">' + esc(t('bn.up.total', { amt: money(u.total) })) + '</p>';
+      return '<div class="qrow"><div><b>' + esc(x.name) + '</b> &middot; ' + esc(money(x.amount)) + '</div><div class="meta">' + esc(x.due) + ' &middot; <span class="' + (w.cls === 'over' ? 'neg' : '') + '">' + esc(w.text) + '</span> &middot; ' + esc(upKind(x.type)) + '</div></div>';
+    }).join('') + '<p class="meta">' + esc(t('bn.up.total', { amt: money(u.total) })) + (u.incoming ? ' &middot; ' + esc(t('bn.up.incoming', { amt: money(u.incoming) })) : '') + '</p>';
   }
   function renderBills(stale) {
     var d = bnData, tt = d.totals;
@@ -2365,6 +2415,7 @@
   $('monPeriod').addEventListener('change', loadMonth);
   $('monBody').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-limedit')) { openLimits(); return; }
     if (b.id === 'incAdd') { $('incDate').value = todayStr(); $('incForm').hidden = false; $('incAmt').focus(); }
     else if (b.hasAttribute('data-incdel')) deleteIncome(b.getAttribute('data-incdel'));
   });
@@ -2630,6 +2681,12 @@
   if ('serviceWorker' in navigator) {
     var hadWorker = !!navigator.serviceWorker.controller;   // true when this page was already run by a worker, so a change later means a newer version arrived
     navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadWorker) showUpdate(); hadWorker = true; });
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    var swReg = null, lastCheck = 0;
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () {}); });
+    // An installed app is often resumed, not reopened, so the browser would not look for a new version for hours. Look when it comes back to the front (at most every 10 minutes).
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || !swReg || !navigator.onLine || Date.now() - lastCheck < 600000) return;
+      lastCheck = Date.now(); swReg.update().catch(function () {});
+    });
   }
 })();

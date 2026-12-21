@@ -106,6 +106,13 @@ ok(ucl.ok&&names.includes('Netflix')&&names.includes('Mobile')&&!names.includes(
 ok(ucl.items.every((x,i,a)=>!i||a[i-1].due<=x.due)&&ucl.items.every(x=>x.daysToDue<=30&&(x.daysToDue>=0||x.status==='overdue')),'sorted by date, all within the next 30 days (only a late unpaid bill can be earlier, and it says so)');
 ok(ucl.items.some(x=>x.type==='bill'&&x.name==='Electricity')&&ucl.items.some(x=>x.type==='committee'&&x.name==='Autumn committee')===false&&!ucl.items.some(x=>x.name==='Family committee'&&x.due<plus(0)),'unpaid bills appear; a committee that starts after 30 days does not; paid months do not');
 ok(Math.abs(ucl.total-ucl.items.reduce((s,x)=>s+x.amount,0))<0.001,'the total adds up the amounts');
+// loans with a due date appear too: money to repay, money expected back, late ones; not settled, undated or far-off ones
+const lnB=post(TA,'loan_save',{direction:'borrowed',person:'Bilal',amount:20000,due:plus(5)}), lnL=post(TA,'loan_save',{direction:'lent',person:'Hamza',amount:7000,due:plus(8)}), lnO=post(TA,'loan_save',{direction:'borrowed',person:'Late Lender',amount:1000,date:plus(-40),due:plus(-3)}), lnN=post(TA,'loan_save',{direction:'lent',person:'No Due',amount:100}), lnF=post(TA,'loan_save',{direction:'borrowed',person:'Far Away',amount:300,due:plus(60)}), lnS=post(TA,'loan_save',{direction:'borrowed',person:'Settled One',amount:500,due:plus(4)});
+post(TA,'loan_repay',{id:lnS.loan.id,amount:500,date:plus(0)});
+const u2=post(TA,'upcoming'), pick=n=>u2.items.find(x=>x.name===n);
+ok(pick('Bilal')&&pick('Bilal').type==='loan_pay'&&pick('Bilal').amount===20000&&pick('Hamza').type==='loan_get'&&pick('Late Lender').status==='overdue'&&pick('Late Lender').daysToDue===-3,'upcoming includes loans: to repay, to collect, and a late one marked overdue');
+ok(!pick('No Due')&&!pick('Far Away')&&!pick('Settled One'),'a loan with no due date, one due in 60 days and a settled one are left out');
+ok(u2.incoming===7000&&Math.abs(u2.total-u2.items.filter(x=>x.type!=='loan_get').reduce((a,x)=>a+x.amount,0))<0.001,'the total counts only what you pay out; money expected back is reported separately (incoming)');
 settings[4][1]='No'; ok(!post(TA,'upcoming').items.some(x=>x.name==='Mobile')&&post(TS,'upcoming').items.some(x=>x.name==='Mobile'),'with "everyone sees everything" off, a recurring expense that belongs to another person is not shown'); settings[4][1]='Yes';
 // ---- reflections
 const d0=new RD(Date.UTC(2026,4,30)); sheets.Reflections.grid.push([d0,'Ali','Monthly','May 2026','Saved more','Eating out','Cook more','Spent 10','r1'],[new RD(Date.UTC(2026,5,7)),'Sara','Weekly','Week 23','x','y','z','Spent 5','r2'],[new RD(Date.UTC(2026,5,14)),'Ali','Weekly','Week 24','a','b','c','Spent 7','r3']);

@@ -39,7 +39,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.23';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.24';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -492,6 +492,7 @@ function routeAction_(p) {
     case 'zakat_apply_target': return zakatApplyTarget_(p, auth);
     case 'year_report': return cachedRead_('year_report', p, auth, function () { return yearReport_(p); });
     case 'reflect': return saveReflection_(p, auth);
+    case 'limits_set': return limitsSet_(p, auth);
     case 'income_add': return incomeAdd_(p, auth);
     case 'income_month': return incomeMonth_(p, auth);
     case 'income_delete': return incomeDelete_(p, auth);
@@ -2482,8 +2483,16 @@ function upcomingList_(auth) {
     if (v.daysToDue > horizon) return;
     items.push({ type: b.kind, name: b.name, amount: b.amount, due: v.due, daysToDue: v.daysToDue, status: v.status, id: b.id });
   });
+  // Loans with a due date: money you must repay (borrowed) or expect back (lent), including those already late.
+  const ld = readLoans_();
+  ld.loans.filter(function (l) { return loanVisible_(l, auth); }).forEach(function (l) {
+    const v = loanView_(l, ld.pays, today, auth);
+    if (v.status === 'settled' || !v.due || v.daysToDue > horizon) return;
+    items.push({ type: v.direction === 'borrowed' ? 'loan_pay' : 'loan_get', name: v.person, amount: v.outstanding, due: v.due, daysToDue: v.daysToDue, status: v.status, id: v.id });
+  });
   items.sort(function (a, c) { return a.due.localeCompare(c.due) || a.name.localeCompare(c.name); });
-  return { ok: true, v: 1, today: today, items: items, total: loanNum_(items.reduce(function (s2, x) { return s2 + x.amount; }, 0)), horizon: horizon };
+  const sum = function (list) { return loanNum_(list.reduce(function (s2, x) { return s2 + x.amount; }, 0)); };
+  return { ok: true, v: 1, today: today, items: items, total: sum(items.filter(function (x) { return x.type !== 'loan_get'; })), incoming: sum(items.filter(function (x) { return x.type === 'loan_get'; })), horizon: horizon };
 }
 
 /** Your own saved reflections, newest first (the last 36). A reflection is personal, so nobody else's is shown. */
@@ -2497,6 +2506,34 @@ function reflectionsList_(auth) {
     items.push({ date: r[0] instanceof Date ? dayStr_(r[0]) : String(r[0] || '').slice(0, 10), kind: String(r[2]), label: String(r[3] || ''), q1: String(r[4] || ''), q2: String(r[5] || ''), q3: String(r[6] || ''), numbers: String(r[7] || '') });
   }
   return { ok: true, v: 1, items: items };
+}
+
+// ======================================================================
+// Monthly category limits, set from the app (Settings column G)
+// ======================================================================
+
+/** p.limits = { "Food & Dining 🍔": 10000, "Fun 🎉": "" }. A number sets that category's limit; empty or 0 removes it. Everything is checked before anything is written. */
+function limitsSet_(p, auth) {
+  const incoming = p.limits;
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return { ok: false, error: 'Invalid limits' };
+  return withLock_(function () {
+    const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
+    const rows = st.getRange('D2:G40').getValues(), at = {};
+    rows.forEach(function (r, i) { const c = String(r[0]).trim(); if (c) at[c] = i; });
+    const changes = [];
+    const names = Object.keys(incoming);
+    for (let k = 0; k < names.length; k++) {
+      const c = names[k];
+      if (!Object.prototype.hasOwnProperty.call(at, c)) return { ok: false, error: 'Invalid category: ' + c.slice(0, 40) };
+      const raw = incoming[c], v = raw === '' || raw === null ? 0 : Number(raw);
+      if (!isFinite(v) || v < 0 || v >= 1e10) return { ok: false, error: 'Invalid limit for ' + c.slice(0, 40) };
+      changes.push([at[c], Math.round(v)]);
+    }
+    changes.forEach(function (ch) { st.getRange(2 + ch[0], 7).setValue(ch[1] > 0 ? ch[1] : ''); });
+    bumpData_();   // reports are cached, and they show the limits
+    audit_(auth.person, 'limits changed', changes.length + ' categories');
+    return { ok: true, limits: getConfig_().limits };
+  });
 }
 
 // ======================================================================
