@@ -1,5 +1,5 @@
 /* Voice entry: turns what was said into expense fields. Pure functions with no screen: the app does the listening.
- * Understands digits (also Urdu digits), English number words, a few Roman Urdu and Urdu number words, "5k", "2 lakh", "yesterday",
+ * Understands digits (also Urdu digits), English number words, a few Roman Urdu and Urdu number words, "5k", "2 lakh", dates ("yesterday", "3 days ago", "last Friday", "on the 12th", "12 December"),
  * and matches category and payment mode names. It only ever suggests: the person checks the fields and saves.            */
 (function (root) {
   'use strict';
@@ -139,30 +139,100 @@
     return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
   }
 
+
+  // ---------- spoken dates ----------
+  var WEEKDAYS = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+  var MONTH_WORDS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+                      jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+  var ORDINAL = { st: 1, nd: 1, rd: 1, th: 1 };
+  var DAY_WORD = { tareekh: 1, tarikh: 1, 'تاریخ': 1 };
+  function iso(y, m, d) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); }
+  function realDate(y, m, d) { var dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d; }
+  /**
+   * The date the person spoke, relative to ctx.today: { date ('' if none or no today), idx (token positions that were the date, so they are not left in the remarks) }.
+   * Understood: yesterday, day before yesterday, "3 days ago", "a week ago", "last Friday", "on Friday", "on the 12th", "12th of December", "December 12", "12 tareekh".
+   * It never gives a date after today. Urdu "kal" and "parson" are not read: they mean yesterday or tomorrow depending on the sentence.
+   */
+  function findDate(toks, today) {
+    var W = function (i) { return toks[i] && toks[i].type === 'word' ? toks[i].text : ''; };
+    var N = function (i) { return toks[i] && toks[i].type === 'num' ? toks[i].value : null; };
+    var ty = today ? +today.slice(0, 4) : 0, tm = today ? +today.slice(5, 7) : 0, td = today ? +today.slice(8, 10) : 0;
+    var span = function (a, b) { var o = {}; for (var k = a; k <= b; k++) o[k] = 1; return o; };
+    var back = function (n, a, b) { return { date: today && n >= 0 ? shift(today, -n) : '', idx: span(a, b) }; };
+    var count = function (i) {
+      var w = W(i), v = N(i);
+      if (v !== null) return v % 1 === 0 && v >= 1 && v <= 365 ? v : null;
+      if (EN_UNITS.hasOwnProperty(w) && EN_UNITS[w] >= 1) return EN_UNITS[w];
+      if (w === 'a' || w === 'an') return 1;
+      if (RU_UNITS.hasOwnProperty(w)) return RU_UNITS[w];
+      if (UR_UNITS.hasOwnProperty(w) && UR_UNITS[w] >= 1) return UR_UNITS[w];
+      return null;
+    };
+    var i, n;
+    for (i = 0; i < toks.length; i++) {   // yesterday, and "N days / weeks ago"
+      if (W(i) === 'day' && W(i + 1) === 'before' && W(i + 2) === 'yesterday') return back(2, i, i + 2);
+      if (W(i) === 'yesterday') return back(1, i, i);
+      n = count(i);
+      if (n !== null && i + 2 < toks.length) {
+        var u = W(i + 1), a2 = W(i + 2);
+        if ((u === 'day' || u === 'days') && a2 === 'ago') return back(n, i, i + 2);
+        if ((u === 'week' || u === 'weeks') && a2 === 'ago' && n <= 52) return back(n * 7, i, i + 2);
+        if ((u === 'din' || u === 'دن') && (a2 === 'pehle' || a2 === 'pahle' || a2 === 'pehlay' || a2 === 'پہلے')) return back(n, i, i + 2);
+        if ((u === 'hafte' || u === 'haftay' || u === 'hafta' || u === 'ہفتے' || u === 'ہفتہ') && (a2 === 'pehle' || a2 === 'pahle' || a2 === 'پہلے') && n <= 52) return back(n * 7, i, i + 2);
+      }
+    }
+    for (i = 0; i < toks.length; i++) {   // a month name next to a day number: "12 December", "12th of December", "December 12"
+      if (!MONTH_WORDS.hasOwnProperty(W(i))) continue;
+      var m = MONTH_WORDS[W(i)], day = null, a = i, b = i, j;
+      if (N(i + 1) !== null) { day = N(i + 1); b = i + 1; if (ORDINAL[W(i + 2)]) b = i + 2; }
+      else { j = i - 1; if (W(j) === 'of') j--; if (ORDINAL[W(j)]) j--; if (N(j) !== null) { day = N(j); a = j; } }
+      if (day === null || day % 1 !== 0 || day < 1 || day > 31) continue;
+      if (!today) return { date: '', idx: span(a, b) };
+      var y = ty; if (m > tm || (m === tm && day > td)) y--;
+      return { date: realDate(y, m, day) ? iso(y, m, day) : '', idx: span(a, b) };
+    }
+    for (i = 0; i < toks.length; i++) {   // "the 12th", "12 tareekh": a day of this month, or of last month if that day has not come yet
+      var d = N(i);
+      if (d === null || d % 1 !== 0 || d < 1 || d > 31 || !(ORDINAL[W(i + 1)] || DAY_WORD[W(i + 1)])) continue;
+      if (!today) return { date: '', idx: span(i, i + 1) };
+      var yy = ty, mm = tm; if (d > td) { mm--; if (!mm) { mm = 12; yy--; } }
+      return { date: realDate(yy, mm, d) ? iso(yy, mm, d) : '', idx: span(i, i + 1) };
+    }
+    for (i = 0; i < toks.length; i++) {   // a weekday: "last Friday" is before today; plain "Friday" is the latest one up to today
+      var last = W(i) === 'last' && WEEKDAYS.hasOwnProperty(W(i + 1)), k2 = last ? i + 1 : i;
+      if (!WEEKDAYS.hasOwnProperty(W(k2))) continue;
+      var from = last ? i : (W(i - 1) === 'on' ? i - 1 : i);
+      if (!today) return { date: '', idx: span(from, k2) };
+      var dow = new Date(Date.UTC(ty, tm - 1, td)).getUTCDay(), diff = (dow - WEEKDAYS[W(k2)] + 7) % 7;
+      if (last && diff === 0) diff = 7;
+      return back(diff, from, k2);
+    }
+    return { date: '', idx: {} };
+  }
+
   /**
    * parse(text, ctx): ctx = { categories: [..], payments: [..], words: { stem: category }, today: 'yyyy-mm-dd' }.
-   * Returns { text, amount (number or null), category, payment, date ('' unless it said yesterday), remarks }.
+   * Returns { text, amount (number or null), category, payment, date ('' unless a date was spoken), remarks }.
    */
   function parse(text, ctx) {
     ctx = ctx || {};
     var norm = ascii(text), toks = tokenize(norm), res = { text: String(text || '').trim(), amount: null, category: '', payment: '', date: '', remarks: '' };
-    var amt = findAmount(norm, toks), skip = {};
+    var dt = findDate(toks, ctx.today), toksNoDate = toks.filter(function (t, i) { return !dt.idx[i]; });
+    var amt = findAmount(norm, toksNoDate), skip = {};
     if (amt) {
       res.amount = amt.value;
       toks.forEach(function (t, i) { if (t.start >= amt.start && t.end <= amt.end) skip[i] = 1; });
       (amt.extra || []).forEach(function (e) { toks.forEach(function (t, i) { if (t.start === e.start) skip[i] = 1; }); });
     }
-    var cat = findCategory(toks.filter(function (t, i) { return !skip[i]; }), ctx.categories || [], ctx.words);
+    var cat = findCategory(toks.filter(function (t, i) { return !skip[i] && !dt.idx[i]; }), ctx.categories || [], ctx.words);
     res.category = cat.category;
     var pay = findPayment(norm, ctx.payments || []);
     res.payment = pay.payment;
-    var date = '';
-    if (includesPhrase(norm, 'day before yesterday')) date = -2; else if (includesPhrase(norm, 'yesterday')) date = -1;
-    if (date && ctx.today) res.date = shift(ctx.today, date);
-    var drop = {}; pay.used.forEach(function (w) { drop[w] = 1; }); ['yesterday', 'day', 'before', 'today'].forEach(function (w) { if (date || w === 'today') drop[w] = 1; });
+    res.date = dt.date;
+    var drop = {}; pay.used.forEach(function (w) { drop[w] = 1; }); drop.today = 1;
     var keep = [];
     toks.forEach(function (t, i) {
-      if (skip[i] || t.type !== 'word') return;
+      if (skip[i] || dt.idx[i] || t.type !== 'word') return;
       var w = t.text;
       if (FILLER[w] || drop[w] || cat.used[stem(w)]) return;
       keep.push(w);

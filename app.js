@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.27', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.29', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -93,7 +93,7 @@
     if (x === 'month') loadMonth();
     if (x === 'funds') loadFunds();
     if (x === 'reflect') loadSummary();
-    if (x === 'add') paintUpcoming(true);
+    if (x === 'add') { paintUpcoming(true); paintReview(true); }
   }
   function switchTab(x) { tab = x; renderTabs(); onTab(x); }
   function renderAll() {
@@ -454,7 +454,7 @@
     if (r.kind === 'ok') {
       await Core.kvSet('cfg', r.cfg); cfg = r.cfg;
       if (r.cfg.person && r.cfg.person !== conn.person) { conn.person = r.cfg.person; await Core.kvSet('conn', conn); }
-      buildForm(); renderAll(); tryFund(); paintUpcoming(true);
+      buildForm(); renderAll(); tryFund(); paintUpcoming(true); paintReview(true);
       $('retryCfg').hidden = true;
       if (cfgMsg && $('status').textContent === cfgMsg) { say('', ''); cfgMsg = ''; }
     } else if (r.kind === 'auth') {
@@ -783,6 +783,42 @@
     var k = periodKind($('refPeriod').value) === 'Weekly' ? 'w' : 'm';
     ['q1', 'q2', 'q3'].forEach(function (id, i) { $(id + 'l').textContent = t('ref.q.' + k + (i + 1)); });
   }
+  // Kakeibo's first question is "how much came in?": under a monthly review, show the income you recorded and what you kept.
+  async function paintRefIncome(s) {
+    var box = $('refInc'); box.hidden = true;
+    if (s.period !== 'month') return;
+    var ym = s.from.slice(0, 7), key = 'income:' + ym, c = await Core.kvGet(key);
+    var draw = function (d) {
+      if (!d || !(d.total > 0) || $('refPeriod').value.indexOf('month') !== 0 || periodDate($('refPeriod').value).slice(0, 7) !== ym) return;
+      var out = (s.spent || 0) + (s.fixedPaid || 0), left = d.total - out, h = esc(t('rev.income', { inc: money(d.total), out: money(out), left: (left < 0 ? '-' : '') + money(Math.abs(left)), pct: Math.round(left / d.total * 100) }));
+      if (s.goal > 0) h += '<br>' + esc(left >= s.goal ? t('rev.goal.ok', { goal: money(s.goal) }) : t('rev.goal.short', { short: money(s.goal - left), goal: money(s.goal) }));
+      box.innerHTML = h; box.hidden = false;
+    };
+    draw(c);
+    if (!conn || !conn.token || !navigator.onLine) return;
+    try { var r = await Core.api(conn, 'income_month', { ym: ym }); if (r && r.ok) { await Core.kvSet(key, r); draw(r); } } catch (e) { /* the saved copy stays */ }
+  }
+  // A reminder on the Add screen near the end of a month (last 3 days) and the first days of the next (up to the 5th), until that month's review is saved.
+  var MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], revAt = 0;
+  function reviewTarget() {
+    var d = todayStr(), y = +d.slice(0, 4), m = +d.slice(5, 7), day = +d.slice(8, 10), dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    if (day >= dim - 2) return { sel: 'month0', ym: d.slice(0, 7), label: MONTHS_EN[m - 1] + ' ' + y };
+    if (day <= 5) { var py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1; return { sel: 'month1', ym: py + '-' + pad(pm), label: MONTHS_EN[pm - 1] + ' ' + py }; }
+    return null;
+  }
+  async function paintReview(fetchNew) {
+    var box = $('revBox'); if (!box) return;
+    var tg = reviewTarget(); if (!tg) { box.hidden = true; return; }
+    var c = await Core.kvGet('reflections');
+    if (fetchNew && conn && conn.token && navigator.onLine && Date.now() - revAt > 120000) {
+      revAt = Date.now();
+      try { var r = await Core.api(conn, 'reflections_list', {}); if (r && r.ok) { c = r; await Core.kvSet('reflections', r); } } catch (e) { /* keep the saved copy */ }
+    }
+    var done = (c && c.v === 1 && c.items.some(function (x) { return x.kind === 'Monthly' && x.label === tg.label; })) ||
+      queue.some(function (e) { return e.kind === 'reflection' && !e.failed && e.payload.kind === 'Monthly' && String(e.payload.date).slice(0, 7) === tg.ym; });
+    if (done) { box.hidden = true; return; }
+    box.textContent = t('rev.prompt', { month: I18N.label(tg.label) }); box.setAttribute('data-sel', tg.sel); box.hidden = false;
+  }
   function changeText(s, p) {
     var diff = Math.round((s.spent - p.spent) / p.spent * 100);
     return diff === 0 ? t('chg.same') : diff > 0 ? t('chg.up', { pct: Math.abs(diff) }) : t('chg.down', { pct: Math.abs(diff) });
@@ -799,6 +835,7 @@
     if (s.period === 'month' && s.leftAfterSpending !== null) h += t('stats.leftafter', { amt: (s.leftAfterSpending < 0 ? '-' : '') + money(s.leftAfterSpending), goal: money(s.goal) });
     if (stale) h += t('stats.last');
     $('refStats').innerHTML = h;
+    paintRefIncome(s);
   }
   async function loadSummary() {
     var sel = $('refPeriod').value;
@@ -936,7 +973,7 @@
     h += exportBar('month');
     if (stale) h += t('m.last');
     $('monBody').innerHTML = h;
-    paintIncome(n, s.spent);
+    paintIncome(n, s.spent + (s.fixedPaid || 0));
   }
   // The period choices are chips; the hidden list stays as the one place the choice is kept.
   function renderMonChips() {
@@ -985,6 +1022,7 @@
     $('limForm').hidden = true;
     await loadConfig(); loadMonth();
   }
+  $('revBox').addEventListener('click', function () { $('refPeriod').value = $('revBox').getAttribute('data-sel') || 'month0'; switchTab('reflect'); });
   $('upBox').addEventListener('click', function () { fsFund = '__bills'; switchTab('funds'); });
   $('limSave').addEventListener('click', saveLimits);
   $('limCancel').addEventListener('click', function () { $('limForm').hidden = true; });
@@ -996,7 +1034,7 @@
     var wait = queue.filter(function (e) { return e.kind === 'income' && !e.failed && String(e.payload.date).slice(0, 7) === ym; });
     wait.forEach(function (e) { total += Number(e.payload.amount) || 0; items.unshift({ id: e.id, date: e.payload.date, source: e.payload.source, amount: e.payload.amount, remarks: e.payload.remarks, wait: true }); });
     var left = total - spent, h = '<h3 class="sec">' + esc(t('inc.title')) + '</h3>';
-    h += '<div class="kpis"><div><small>' + esc(t('inc.income')) + '</small><b>' + money(total) + '</b></div><div><small>' + esc(t('k.spent')) + '</small><b>' + money(spent) + '</b></div>' +
+    h += '<div class="kpis"><div><small>' + esc(t('inc.income')) + '</small><b>' + money(total) + '</b></div><div><small>' + esc(t('inc.spent')) + '</small><b>' + money(spent) + '</b></div>' +
          '<div><small>' + esc(t('inc.left')) + '</small><b class="' + (left < 0 ? 'neg' : '') + '">' + (left < 0 ? '-' : '') + money(Math.abs(left)) + '</b></div></div>';
     if (total > 0) h += '<p class="hint" style="margin:0 0 6px">' + esc(t('inc.rate', { pct: Math.round(left / total * 100) })) + '</p>';
     h += items.length ? items.map(function (x) {
@@ -2566,7 +2604,8 @@
     await Core.qPut(entry); queue.push(entry);
     $('q1').value = ''; $('q2').value = ''; $('q3').value = '';
     paint($('refStatus'), t('ref.saved'), 'ok');
-    renderAll(); registerBackgroundSync(); runSync();
+    renderAll(); registerBackgroundSync(); paintReview(false);
+    revAt = 0; await runSync(); paintReview(true);   // once it is on the sheet, the saved list (not the waiting queue) must show it
   });
 
   $('syncBtn').addEventListener('click', async function () { say(t('sync.syncing'), ''); await runSync(); loadConfig(); });
