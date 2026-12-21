@@ -115,8 +115,8 @@ async function signIn(v){ await until(()=>v.shown()==='activate'); v.$('otpSend'
   // =============== text and version ===============
   const i18nSrc=fs.readFileSync(dir+'i18n.js','utf8');
   ok((i18nSrc.match(/'tab\.more'/g)||[]).length===2&&(i18nSrc.match(/'lock\.pin'/g)||[]).length===2&&(i18nSrc.match(/'more\.close'/g)||[]).length===2,'the three new texts exist in English and Urdu');
-  ok(/expense-app-v2[4-9]/.test(fs.readFileSync(dir+'sw.js','utf8')),'the service worker cache name was bumped (v24 or later)');
-  ok(/APP_VERSION = '2\.2[2-9]'/.test(appjs),'the app version is 2.22 or later');
+  ok(/expense-app-v(2[4-9]|[3-9]\d)/.test(fs.readFileSync(dir+'sw.js','utf8')),'the service worker cache name was bumped (v24 or later)');
+  ok(/APP_VERSION = '(2\.2[2-9]|2\.[3-9]\d)'/.test(appjs),'the app version is 2.22 or later');
   w.close();
   console.log('\n'+results.filter(Boolean).length+'/'+results.length+' checks passed');
   process.exit(results.every(Boolean)?0:1);

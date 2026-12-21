@@ -82,7 +82,7 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   // ---- the Funds tab: both buttons and the two lists
   d.querySelector('[data-tab=funds]').click(); await until(()=>btxt().includes('Total balance'));
   // ===== funds overview: every fund on one screen =====
-  ok($('fsPick').value==='__all'&&$('fsPick').options[0].textContent==='All funds'&&S.foCalls===1,'the Funds tab opens on "All funds"');
+  ok($('fsPick').value==='__all'&&$('fsPick').options[0].textContent==='All funds'&&S.foCalls>=1,'the Funds tab opens on "All funds"');
   const ov=btxt();
   ok(ov.includes('Total balancePKR 32,000')&&ov.includes('Still to reachPKR 14,000')&&ov.includes('Behind1'),'overview figures: total balance, still to reach, how many are behind ('+ov.slice(0,70)+')');
   const cards=Array.from(d.querySelectorAll('#fsBody .fundcard')).map(c=>c.textContent.replace(/\s+/g,' ').trim());

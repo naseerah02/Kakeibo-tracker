@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.31', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.32', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -906,6 +906,21 @@
     return '<p class="meta" style="margin:0 0 6px">' + t(f.basis === 'collected' ? 't.line.coll' : 't.line', { bal: money(counted), target: money(f.target), date: esc(f.targetDate), msg: targetMsg(f) }) + '</p>';
   }
   function targetRow(f) { return barRow(f.name, f.progress + '%', f.progress, targetColor(f)) + targetLine(f); }
+  // Compared with the month before, per category: this month so far is set against ALL of last month, so only "already more than" is flagged; a finished month shows the biggest rises and falls.
+  function insightsHtml(s, p, n) {
+    if (!p || !p.byCategory || !s.byCategory) return '';
+    var was = {}, lab = esc(I18N.label(p.label)), rows = [];
+    p.byCategory.forEach(function (c) { was[c.category] = c.amount; });
+    s.byCategory.forEach(function (c) { var w = was[c.category] || 0, diff = c.amount - w; if (Math.abs(diff) >= Math.max(500, w * 0.1)) rows.push({ c: c.category, diff: diff }); });
+    p.byCategory.forEach(function (c) { if (!s.byCategory.some(function (x) { return x.category === c.category; }) && n !== 0 && c.amount >= 500) rows.push({ c: c.category, diff: -c.amount }); });
+    var up = rows.filter(function (r) { return r.diff > 0; }).sort(function (a, b) { return b.diff - a.diff; }).slice(0, 3);
+    var down = n === 0 ? [] : rows.filter(function (r) { return r.diff < 0; }).sort(function (a, b) { return a.diff - b.diff; }).slice(0, 2);
+    if (!up.length && !down.length) return '';
+    var name = function (c) { return esc(catParts(c).name); };
+    return '<h3 class="sec">' + esc(t('ins.title', { label: I18N.label(p.label) })) + '</h3>' +
+      up.map(function (r) { return '<p class="meta neg" style="margin:2px 0">' + t(n === 0 ? 'ins.over' : 'ins.up', { cat: name(r.c), amt: esc(money(r.diff)), label: lab }) + '</p>'; }).join('') +
+      down.map(function (r) { return '<p class="meta" style="margin:2px 0">' + t('ins.down', { cat: name(r.c), amt: esc(money(-r.diff)) }) + '</p>'; }).join('');
+  }
   function showMonth(d, stale, n) {
     expData.month = d;
     var s = d.stats, p = d.prev, h = '<b>' + esc(I18N.label(s.label)) + '</b>';
@@ -928,6 +943,7 @@
     }
     if (note.length) h += '<p class="hint" style="margin:6px 0 0">' + note.join(' &middot; ') + '</p>';
 
+    h += insightsHtml(s, p, n);
     h += '<div id="incBox"></div>';
     var total = 0; KAKEIBO.forEach(function (ty) { total += s.byType[ty]; });
     h += '<h3 class="sec">' + t('m.split') + '</h3>';

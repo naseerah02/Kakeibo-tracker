@@ -70,6 +70,7 @@ sv=post(TS,'save',{amount:'700',category:'Groceries',payment:'Cash',id:'s2',date
 ok(post(TS,'save',{amount:'0',category:'Snacks',id:'s3'}).ok===false,'an entry of 0 is refused, as always');
 // ---- summary detail
 let sm=post(TA,'summary',{period:'month',detail:true,date:'2026-06-15'}); ok(sm.ok&&sm.allowances.length===2&&sara(sm.allowances).spent===2400,'the month report carries the allowances');
+sm=post(TA,'summary',{period:'month',detail:true,date:'2026-06-15'}); ok(Array.isArray(sm.prev.byCategory),'the month report carries last month\'s categories'); sm=post(TA,'summary',{period:'month',date:'2026-06-15'}); ok(sm.prev.byCategory===undefined,'the plain summary does not'); 
 // ---- household switch off: each phone only receives its own person's figures
 settings[4][1]='No';
 c=post(TA,'config'); ok(c.budget.allowances.length===0,'with everyone\'s entries switched off, Ali (no allowance) receives none');

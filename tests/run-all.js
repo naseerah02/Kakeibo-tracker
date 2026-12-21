@@ -42,6 +42,9 @@ const suites = [
   ['test_income_app.js',       'App: income and savings on the Reports month tab, offline queue'],
   ['test_limits_edit.js',      'Backend: category limits set from the app (checked first, written together)'],
   ['test_limits_up_app.js',    'App: edit limits, Coming up strip and list with loans, update check on resume'],
+  ['test_review_app.js',       'App: month-end Kakeibo review prompt, income line in Reflect, left over with fixed bills'],
+  ['test_goals_app.js',        'App: Savings goals card on the Add screen'],
+  ['test_insights_vs_app.js',  'App: Compared with last month lines on the month report'],
 ];
 let passed = 0, total = 0, bad = 0;
 console.log('Expense tracker tests\n');
