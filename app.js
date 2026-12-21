@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.30', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.31', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -93,7 +93,7 @@
     if (x === 'month') loadMonth();
     if (x === 'funds') loadFunds();
     if (x === 'reflect') loadSummary();
-    if (x === 'add') { paintUpcoming(true); paintReview(true); }
+    if (x === 'add') { paintUpcoming(true); paintReview(true); paintGoals(true); }
   }
   function switchTab(x) { tab = x; renderTabs(); onTab(x); }
   function renderAll() {
@@ -454,7 +454,7 @@
     if (r.kind === 'ok') {
       await Core.kvSet('cfg', r.cfg); cfg = r.cfg;
       if (r.cfg.person && r.cfg.person !== conn.person) { conn.person = r.cfg.person; await Core.kvSet('conn', conn); }
-      buildForm(); renderAll(); tryFund(); paintUpcoming(true); paintReview(true);
+      buildForm(); renderAll(); tryFund(); paintUpcoming(true); paintReview(true); paintGoals(true);
       $('retryCfg').hidden = true;
       if (cfgMsg && $('status').textContent === cfgMsg) { say('', ''); cfgMsg = ''; }
     } else if (r.kind === 'auth') {
@@ -2205,6 +2205,22 @@
   }
   function upKind(type) { return t(type === 'recurring' ? 'bn.up.recurring' : type === 'loan_pay' ? 'bn.up.loanpay' : type === 'loan_get' ? 'bn.up.loanget' : 'bn.kind.' + type); }
   // A short "coming up" strip on the Add screen: what is late or due in the next 7 days (from the saved copy, refreshed when online).
+  // Savings goals card on Add: the funds that have a target, as short progress bars (from the Funds overview; tap opens it).
+  var goalAt = 0;
+  async function paintGoals(fetchNew) {
+    var box = $('goalBox'); if (!box) return;
+    var d = await Core.kvGet('funds:all');
+    if (fetchNew && conn && conn.token && navigator.onLine && Date.now() - goalAt > 300000) {
+      goalAt = Date.now();
+      try { var r = await Core.api(conn, 'funds_overview'); if (r && r.ok) { d = r; await Core.kvSet('funds:all', r); } } catch (e) { /* keep the saved copy */ }
+    }
+    var gs = d && d.funds ? d.funds.filter(function (f) { return f.target > 0 && f.targetDate; }) : [];
+    if (!gs.length) { box.hidden = true; return; }
+    box.innerHTML = '<b>' + esc(t('goal.title')) + '</b>' + gs.slice(0, 3).map(function (f) { return barRow(f.name, f.progress + '%', f.progress, targetColor(f)); }).join('') +
+      (gs.length > 3 ? '<div class="meta">' + esc(t('up.more', { n: gs.length - 3 })) + '</div>' : '');
+    box.hidden = false;
+  }
+  $('goalBox').addEventListener('click', function () { fsFund = '__all'; switchTab('funds'); });
   var upAt = 0;
   async function paintUpcoming(fetchNew) {
     var box = $('upBox'); if (!box) return;
