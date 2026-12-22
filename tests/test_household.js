@@ -103,6 +103,13 @@ ok(html.includes('Personal allowances')&&html.includes('Sara: PKR 2,300 of PKR 5
 ok(!summaryHtml_('t',computeStats_(rows,'month','2026-06-15',getConfig_()),{label:'May',spent:0},[],null,[],[],[]).includes('Personal allowances'),'with no allowances the section is left out');
 mail.length=0; sendWeeklySummary(); ok(mail.length===1&&mail[0].htmlBody.includes('Personal allowances')&&/Sara: PKR/.test(mail[0].htmlBody),'the weekly email includes them (month so far)');
 mail.length=0; sendMonthlySummary(); ok(mail.length===1&&mail[0].htmlBody.includes('Personal allowances')&&/Sara: PKR 4,000 of PKR 5,000 \(80%\)/.test(mail[0].htmlBody),'the monthly email uses the month that ended (May: Sara 4,000 of 5,000)');
+// ---- the monthly email carries the report as a PDF
+Utilities.newBlob=(c,t,n)=>({getAs:ty=>({setName:nm=>({name:nm,type:ty,from:n,html:c})})});
+mail.length=0; sendMonthlySummary(); ok(mail.length===1&&mail[0].attachments&&mail[0].attachments.length===1&&/^Monthly summary 2026-\d\d\.pdf$/.test(mail[0].attachments[0].name)&&mail[0].attachments[0].type==='application/pdf'&&mail[0].attachments[0].html.includes('Personal allowances'),'the monthly email has the report attached as a PDF');
+mail.length=0; sendWeeklySummary(); ok(mail.length===1&&!mail[0].attachments,'the weekly email has no PDF');
+Utilities.newBlob=()=>{throw new Error('no converter');};
+mail.length=0; sendMonthlySummary(); ok(mail.length===1&&!mail[0].attachments&&mail[0].htmlBody.includes('Personal allowances'),'if the PDF cannot be made the email still goes out without it');
+delete Utilities.newBlob;
 // ---- export of a date range
 ok(post('wrong','export_entries',{from:'2026-06-01',to:'2026-06-30'}).error==='Not authorised','the export needs a signed-in phone');
 ok(post(TA,'export_entries',{from:'x',to:'2026-06-30'}).error==='Invalid date'&&post(TA,'export_entries',{to:'2026-06-30'}).error==='Invalid date'&&post(TA,'export_entries',{from:'2026-06-30',to:'2026-06-01'}).error==='Invalid range','a bad or missing date, or a start after the end, is refused');

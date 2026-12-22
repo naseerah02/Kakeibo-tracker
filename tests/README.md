@@ -60,6 +60,7 @@ You should see one line for each suite and a total. Any failure is printed in fu
 | `test_review_app.js` | Month-end review prompt on Add, the income line under Reflect, and left-over counting fixed bills |
 | `test_goals_app.js` | The Savings goals card on Add (funds with a target, hidden when none, tap opens Funds) |
 | `test_insights_vs_app.js` | The "Compared with last month" lines (month in progress vs finished month) |
+| `test_loans_balance_app.js` | The "Balance per person" lines on the Loans screen |
 
 ## When to run them
 

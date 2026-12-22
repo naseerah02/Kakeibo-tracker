@@ -39,7 +39,7 @@ function mkDom(url,idb){
     if(S.rec.hasSR) w.webkitSpeechRecognition=class{
       constructor(){ this.dead=false; }
       start(){ S.rec.started++; S.rec.lang=this.lang; setTimeout(()=>{ if(this.dead)return; this.onstart&&this.onstart(); setTimeout(()=>{ if(this.dead)return;
-        if(S.rec.error) this.onerror&&this.onerror({error:S.rec.error}); else if(S.rec.say!==null) this.onresult&&this.onresult({results:[[{transcript:S.rec.say}]]}); this.onend&&this.onend(); },S.rec.hold); },0); }
+        if(S.rec.error&&(!S.rec.errorOnly||S.rec.errorOnly===this.lang)) this.onerror&&this.onerror({error:S.rec.error}); else if(S.rec.say!==null) this.onresult&&this.onresult({results:[[{transcript:S.rec.say}]]}); this.onend&&this.onend(); },S.rec.hold); },0); }
       stop(){ S.rec.stopped++; this.dead=true; this.onerror&&this.onerror({error:'aborted'}); this.onend&&this.onend(); } };
   }});
 }
@@ -143,6 +143,12 @@ const results=[]; const ok=(c,m)=>{results.push(c);console.log((c?'PASS':'FAIL')
   $('langBtn').click(); await sleep(300); ok($('micLabel').textContent==='بول کر اندراج کریں','the button is in Urdu');
   await say('پانچ سو روپے راشن'); ok(S.rec.lang==='ur-PK'&&$('amount').value==='500'&&$('micMsg').textContent==='سنا: "پانچ سو روپے راشن"۔ خانے دیکھ لیں، پھر محفوظ کریں۔','in Urdu it listens for Urdu (ur-PK), reads "پانچ سو" as 500 and answers in Urdu');
   await say('',"not-allowed"); ok($('micMsg').textContent==='مائیکروفون بند ہے۔ کروم کی سائٹ سیٹنگز میں اس ایپ کے لیے اجازت دیں۔','and the error messages are in Urdu'); $('langBtn').click(); await sleep(200);
+  // Urdu speech is missing on some phones: it retries once in English
+  S.rec.errorOnly='ur-PK'; S.rec.say='500 snacks'; { const b4=S.rec.started; await say('500 snacks','language-not-supported'); await until(()=>S.rec.started===b4+2); await sleep(120);
+    ok(S.rec.lang==='en-PK'&&$('amount').value==='500'&&$('category').value==='Snacks 🍫','Urdu not supported: it listens again in English and fills the entry');
+    ok($('micMsg').textContent.includes('Heard')||$('micMsg').textContent.includes('سنا'),'the result of the English try is shown'); }
+  S.rec.errorOnly=null; S.rec.error=null;
+  { const b5=S.rec.started; S.rec.errorOnly='en-PK'; S.rec.say=''; S.rec.error='language-not-supported'; $('micBtn').click(); await sleep(250); ok(S.rec.started===b5+1,'if English also fails there is no endless retry'); S.rec.errorOnly=null; S.rec.error=null; }
   // while editing, and on a phone with no speech recognition
   d.querySelector('[data-tab=history]').click(); await until(()=>d.querySelector('#histList [data-act=edit]')); d.querySelector('#histList [data-act=edit]').click(); await sleep(150); ok($('voiceBar').hidden,'while editing an entry the microphone is hidden');
   w.close(); S.rec.hasSR=false; dom=mkDom('https://app.example/expenses/',idb); w=dom.window; d=w.document; $=id=>d.getElementById(id);
