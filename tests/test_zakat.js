@@ -135,4 +135,19 @@ ok(post('zakat_get').zakatFund===''&&post('zakat_get').paidFromFund===0&&post('z
   post('loan_repay',{id:l2.id,amount:20000}); z=post('zakat_get'); ok(z.loans.youOwe===0&&z.loans.count===1,'a settled loan drops out');
   sheets.Loans.grid.push(['zz1','Lent','Other person',99999,'2026-06-01','','','Yes','Somebody else','2026-06-01','']);
   ok(post('zakat_get').loans.owedToYou===40000,'a loan that belongs to someone else (even a shared one) is not counted in your Zakat'); }
+// ---- Zakat date reminder (30 days, 7 days, the day), once per stage
+{ const mailZ=[], propsZ={}; global.MailApp={sendEmail:m=>{mailZ.push(m);},getRemainingDailyQuota:()=>90};
+  global.PropertiesService={getScriptProperties:()=>({getProperty:k=>k in propsZ?propsZ[k]:null,setProperty:(k,v)=>{propsZ[k]=v;}})};
+  post('zakat_save',{settings:Object.assign({},settingsIn,{zakatDate:'2026-08-20'}),items:[]});
+  const at=(y,m,d)=>{ clock=Date.UTC(y,m-1,d,10,0,0); mailZ.length=0; checkZakatReminder_(); return mailZ.length; };
+  ok(at(2026,6,15)===0,'55 days before: no reminder');
+  ok(at(2026,7,21)===1&&/Zakat date in 30 days/.test(mailZ[0].subject)&&mailZ[0].htmlBody.includes('20 Aug 2026'),'30 days before: one reminder with the date');
+  ok(at(2026,7,22)===0&&at(2026,8,5)===0,'the same stage is not sent twice');
+  ok(at(2026,8,13)===1&&/in 7 days/.test(mailZ[0].subject),'7 days before: a second reminder');
+  ok(at(2026,8,20)===1&&/today/.test(mailZ[0].subject),'on the day: a third reminder');
+  ok(at(2026,8,21)===0,'after the date nothing more is sent');
+  ok(at(2027,7,21)===1&&/20 Aug 2027/.test(mailZ[0].htmlBody),'next year the same date comes round again and is reminded again');
+  post('zakat_save',{settings:Object.assign({},settingsIn,{zakatDate:''}),items:[]}); ok(at(2027,8,10)===0,'with no Zakat date set there is no reminder');
+  delete sheets.Zakat; ok(at(2027,8,10)===0&&!sheets.Zakat,'with no Zakat tab nothing is sent and the tab is not created');
+  clock=Date.UTC(2026,5,15,10,0,0); }
 console.log('\n'+results.filter(Boolean).length+'/'+results.length+' checks passed');

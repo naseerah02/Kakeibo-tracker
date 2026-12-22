@@ -45,6 +45,7 @@ const suites = [
   ['test_review_app.js',       'App: month-end Kakeibo review prompt, income line in Reflect, left over with fixed bills'],
   ['test_goals_app.js',        'App: Savings goals card on the Add screen'],
   ['test_insights_vs_app.js',  'App: Compared with last month lines on the month report'],
+  ['test_loans_balance_app.js', 'App: Balance per person (settle-up) on the Loans screen'],
 ];
 let passed = 0, total = 0, bad = 0;
 console.log('Expense tracker tests\n');

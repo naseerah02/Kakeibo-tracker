@@ -39,7 +39,7 @@ const ID_COL = 10;
 const KAKEIBO_TYPES = ['Needs', 'Wants', 'Culture', 'Extra', 'Savings'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const VERSION = '2.25';        // shown by the ping and the app's connection check; the app asks for at least this
+const VERSION = '2.27';        // shown by the ping and the app's connection check; the app asks for at least this
 const MAX_FUNDS = 8;          // funds the sheet and app can hold (rows 2-9 of Settings L:P)
 const OTP_TTL = 600;          // a code is valid for 10 minutes
 const OTP_MAX_TRIES = 5;      // wrong guesses before the code is cancelled
@@ -1201,9 +1201,35 @@ function fundReminderHtml_(t) {
  * to go, and on the target date, as long as the target has not been reached. A fund that is on track is mentioned only
  * at 7 days and on the day. The last reminder sent is noted in Settings column P so nothing is sent twice.
  */
+/** Days until the next Zakat date (the date on the Zakat tab, rolled forward by whole years once it has passed); null when none is set. */
+function zakatDaysLeft_(zakatDate, today) {
+  if (!zakatDate) return null;
+  let d = zakatDate, guard = 0;
+  while (daysBetween_(today, d) < 0 && guard++ < 200) d = (+d.slice(0, 4) + 1) + d.slice(4);
+  return { date: d, days: daysBetween_(today, d) };
+}
+
+/** Emails a reminder 30 days, 7 days and on the day before the Zakat date. Each stage is sent once per date (kept in script properties). */
+function checkZakatReminder_() {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ZAKAT_SHEET)) return;   // never create the tab just to remind
+  const today = today_(), z = zakatDaysLeft_(zakatRead_().settings.zakatDate, today);
+  if (!z) return;
+  let stage = null;
+  [30, 7, 0].forEach(function (m) { if (z.days <= m) stage = m; });
+  if (stage === null) return;
+  const key = z.date + '|' + stage, props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ZAKAT_REMINDER') === key) return;
+  const when = z.days === 0 ? 'is today' : 'is in ' + z.days + ' day' + (z.days === 1 ? '' : 's') + ' (' + fmtDate_(z.date) + ')';
+  sendEmail_('Zakat date ' + (z.days === 0 ? 'today' : 'in ' + z.days + ' day' + (z.days === 1 ? '' : 's')),
+    '<div style="font-family:Arial,sans-serif;max-width:480px;color:#0f172a"><h2 style="margin:0 0 8px">Zakat reminder</h2><p>Your Zakat date ' + when + '.</p>' +
+    '<p>Open the app, go to <b>Funds &gt; Zakat</b>, update your cash, gold, silver and debts, and check the amount due.</p></div>');
+  props.setProperty('ZAKAT_REMINDER', key);
+}
+
 function checkFundReminders() {
   try { checkLoanReminders_(); } catch (e) { Logger.log('Loan reminders failed: ' + e.message); }
   try { checkBillReminders_(); } catch (e) { Logger.log('Bill reminders failed: ' + e.message); }
+  try { checkZakatReminder_(); } catch (e) { Logger.log('Zakat reminder failed: ' + e.message); }
   if (!getSummaryEmails_().length) { Logger.log('No summary email in Settings!B2, so no fund reminders were sent.'); return; }
   const today = today_(), cfg = getConfig_();
   const st = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
@@ -1387,10 +1413,15 @@ function summaryHtml_(title, s, prev, funds, monthStats, targets, limits, allowa
   return h;
 }
 
-function sendEmail_(subject, html) {
+function sendEmail_(subject, html, pdfName) {
   const to = getSummaryEmails_().join(',');
   if (!to) { Logger.log('No summary email set in Settings!B2, nothing sent.'); return; }
-  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, name: 'Family Expense Tracker' });
+  const mail = { to: to, subject: subject, htmlBody: html, name: 'Family Expense Tracker' };
+  if (pdfName) {   // the same report as a PDF; if the conversion fails the email still goes out without it
+    try { mail.attachments = [Utilities.newBlob('<meta charset="utf-8">' + html, 'text/html', pdfName + '.html').getAs('application/pdf').setName(pdfName + '.pdf')]; }
+    catch (e) { Logger.log('PDF not attached: ' + e); }
+  }
+  MailApp.sendEmail(mail);
 }
 
 /** Scheduled (see installTriggers): the budget week and the month so far. */
@@ -1408,7 +1439,7 @@ function sendMonthlySummary() {
   const last = previousDate_('month', today_());
   const mo = computeStats_(rows, 'month', last, cfg);
   const prev = computeStats_(rows, 'month', previousDate_('month', last), cfg);
-  sendEmail_('Monthly money summary: ' + mo.label, summaryHtml_('Your monthly summary', mo, prev, fundBalances_(last), null, fundTargets_(today_()), categoryLimits_(rows, last.slice(0, 7), cfg), personalAllowances_(rows, last.slice(0, 7), cfg)));
+  sendEmail_('Monthly money summary: ' + mo.label, summaryHtml_('Your monthly summary', mo, prev, fundBalances_(last), null, fundTargets_(today_()), categoryLimits_(rows, last.slice(0, 7), cfg), personalAllowances_(rows, last.slice(0, 7), cfg)), 'Monthly summary ' + last.slice(0, 7));
 }
 
 // ======================================================================

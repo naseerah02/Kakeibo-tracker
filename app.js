@@ -6,7 +6,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var t = I18N.t, tn = I18N.tn;
   var SCREENS = ['setup', 'activate', 'pinSet', 'lock', 'main'];
-  var APP_VERSION = '2.34', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
+  var APP_VERSION = '2.35', MIN_SCRIPT = '2.20';   // the script must be at least this version (the ping reports it)
   var diagOpen = false, diagFrom = '', diagItems = [];
   var KAKEIBO = ['Needs', 'Wants', 'Culture', 'Extra'];
 
@@ -1795,17 +1795,18 @@
     renderPreview();
     voiceMsg(t('voice.heard', { text: r.text }) + (r.amount ? '' : ' ' + t('voice.noamount')), !r.amount);
   }
-  function startVoice() {
+  function startVoice(lang) {
     if (listening && recog) { try { recog.stop(); } catch (e) { /* already stopped */ } return; }
     if (!navigator.onLine) { voiceMsg(t('voice.err.network'), true); return; }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     recog = new SR();
-    recog.lang = I18N.getLang() === 'ur' ? 'ur-PK' : 'en-PK'; recog.interimResults = false; recog.maxAlternatives = 1; recog.continuous = false;
-    recog.onstart = function () { micState(true); voiceMsg(''); };
+    recog.lang = (typeof lang === 'string' && lang) || (I18N.getLang() === 'ur' ? 'ur-PK' : 'en-PK'); recog.interimResults = false; recog.maxAlternatives = 1; recog.continuous = false;
+    recog.onstart = function () { micState(true); if (typeof lang !== 'string') voiceMsg(''); };
     recog.onresult = function (ev) { var text = ev && ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : ''; if (text) applyVoice(text); };
     recog.onerror = function (ev) {
       var e = ev && ev.error;
       if (e === 'aborted') return;
+      if (e === 'language-not-supported' && recog.lang !== 'en-PK') { startVoice('en-PK'); voiceMsg(t('voice.fallback')); return; }   // Urdu speech is not on every phone: listen in English instead
       voiceMsg(t(e === 'not-allowed' || e === 'service-not-allowed' ? 'voice.err.denied' : e === 'no-speech' ? 'voice.err.nospeech' : e === 'network' ? 'voice.err.network' :
                  e === 'audio-capture' ? 'voice.err.nomic' : e === 'language-not-supported' ? 'voice.err.lang' : 'voice.err.other'), true);
     };

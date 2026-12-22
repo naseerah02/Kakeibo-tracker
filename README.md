@@ -1,4 +1,4 @@
-# Kakeibo Family Expense Tracker (Android, v2.34)
+# Kakeibo Family Expense Tracker (Android, v2.35)
 
 A private family expense tracker built on a Google Sheet and an installable Android app. Log an expense in a few taps, even with no internet. Each phone signs in with an emailed code and a PIN, and everything lands in one shared sheet with a dashboard based on the Japanese **Kakeibo** budgeting method.
 
@@ -77,7 +77,7 @@ A private family expense tracker built on a Google Sheet and an installable Andr
 | **Update notice** | When a newer version of the app has been installed, a notice offers **Reload**. It never reloads by itself, so an entry is never interrupted. |
 | **Trends, custom range, category entries** | Reports gets **Trends** (month by month, by category or person), **Custom range** (a report for any two dates), and every category bar opens the entries behind it. |
 | **Export and print** | Every report can be printed or saved as a PDF, downloaded as a CSV, or shared (on Android). History can export your entries, or everyone's, for any dates. |
-| **Automated tests** | A `tests` folder with 1344 checks you can run on your computer before you change or upload anything. |
+| **Automated tests** | A `tests` folder with 1356 checks you can run on your computer before you change or upload anything. |
 | **Shortcuts** | Long-press the app icon for Add expense, Pay Zakat, History and Month summary (opens the Reports tab). |
 | **Offline** | Entries are queued on the phone and sent later, also in the background when Android allows. |
 | **Sign-in and lock** | Email code (OTP) once per phone, then a **PIN or your fingerprint** each time the app opens. Phones can be revoked. |
@@ -447,6 +447,16 @@ If you deploy before step 2, the app may show "Could not reach your Google scrip
 5. **Coming up strip on the Add screen:** when something is late or due within 7 days, a short card shows the first three; tap it for the full list.
 6. **Update check:** when you come back to the app after using another app, it now looks for a new version (at most every 10 minutes), so the "A new version is ready" notice appears without closing the app.
 7. New Urdu texts to check: the `lim.*` texts, `up.strip`, `up.more`, `bn.up.loanpay`, `bn.up.loanget`, `bn.up.incoming`.
+
+---
+
+### From version 2.34 to 2.35 (Zakat date reminder, Urdu voice fallback)
+
+1. `Code.gs` changed (script version 2.27): paste it into Apps Script and **deploy a new version**. No `setup()` needed. Then upload `app.js`, `i18n.js` and `sw.js`. Open the app twice.
+2. **Zakat reminder:** the daily reminder job now also emails you **30 days, 7 days and on the day** of the Zakat date saved on the Zakat tab (once per stage; when the date has passed it rolls on to the same date next year). It needs a summary email in Settings and a Zakat date. It never creates the Zakat tab.
+3. **Urdu voice fallback:** if the phone cannot recognise Urdu, the microphone button listens again in English once, with a short note, instead of just failing.
+4. Not built: **live gold and silver prices.** They need an outside price service and a key, and a wrong price would make the Zakat figure wrong, so keep typing the prices on the Zakat tab.
+5. New Urdu text to check: `voice.fallback`.
 
 ---
 
@@ -1650,7 +1660,7 @@ After installing, check each of these once:
 
 ## Automated tests
 
-The `tests` folder (in `tests.zip`) holds **1344 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
+The `tests` folder (in `tests.zip`) holds **1356 automated checks** for `Code.gs` and the app. They run on your computer against pretend phones and a pretend Google sheet, so they never touch your real data, and they are not uploaded to GitHub.
 
 1. Put the `tests` folder next to `Code.gs` and `offline-app`.
 2. In a terminal inside `tests`, run `npm install` once (needs [Node.js](https://nodejs.org) 18 or newer).
